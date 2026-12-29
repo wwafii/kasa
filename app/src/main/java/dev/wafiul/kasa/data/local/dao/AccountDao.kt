@@ -25,4 +25,7 @@ interface AccountDao {
 
     @Query("SELECT * FROM accounts WHERE id = :id")
     suspend fun findById(id: Long): AccountEntity?
+
+    @Query("SELECT * FROM accounts WHERE isActive = 1 AND sourcePackage = :sourcePackage ORDER BY id ASC")
+    suspend fun findActiveBySourcePackage(sourcePackage: String): List<AccountEntity>
 }

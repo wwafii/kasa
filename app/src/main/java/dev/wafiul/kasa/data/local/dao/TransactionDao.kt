@@ -4,11 +4,17 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import dev.wafiul.kasa.data.local.entity.TransactionEntity
 import dev.wafiul.kasa.domain.model.TransactionStatus
 import dev.wafiul.kasa.domain.model.TransactionType
+import dev.wafiul.kasa.domain.policy.SettlementCalculator
+import dev.wafiul.kasa.domain.policy.TransactionValidator
 import kotlinx.coroutines.flow.Flow
+
+const val ROW_ID_DUPLICATE: Long = -1L
+const val ROW_ID_REJECTED_SETTLEMENT: Long = -2L
 
 data class CashflowSummary(val income: Long, val expense: Long)
 
@@ -24,7 +30,7 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun findById(id: Long): TransactionEntity?
 
-    @Query("SELECT * FROM transactions WHERE status = 'PENDING' ORDER BY occurredAt DESC")
+    @Query("SELECT * FROM transactions WHERE status = 'PENDING' AND isSplitParent = 0 ORDER BY occurredAt DESC")
     fun observePending(): Flow<List<TransactionEntity>>
 
     @Query("""SELECT * FROM transactions
@@ -92,12 +98,12 @@ interface TransactionDao {
               AND s.isSplitParent = 0 AND s.type = t.type)), 0)
         FROM transactions t
         WHERE t.type = :type AND t.status = 'CONFIRMED' AND t.isSettled = 0
-          AND t.linkedTransactionId IS NULL""")
+          AND t.isSplitParent = 0 AND t.linkedTransactionId IS NULL""")
     fun observeOutstanding(type: TransactionType): Flow<Long>
 
     @Query("""SELECT * FROM transactions
         WHERE type = :type AND status = 'CONFIRMED' AND isSettled = 0
-          AND linkedTransactionId IS NULL
+          AND isSplitParent = 0 AND linkedTransactionId IS NULL
           AND (:counterparty IS NULL OR counterparty = :counterparty)
           AND (:amount IS NULL OR amount = :amount)
         ORDER BY occurredAt DESC""")
@@ -111,4 +117,44 @@ interface TransactionDao {
         SET rawNotificationText = NULL, updatedAt = :now
         WHERE createdAt < :cutoff AND rawNotificationText IS NOT NULL""")
     suspend fun purgeRawNotificationTextBefore(cutoff: Long, now: Long): Int
+
+    @Query("""SELECT COALESCE(SUM(s.amount), 0) FROM transactions s
+        WHERE s.linkedTransactionId = :originalId
+          AND s.status = 'CONFIRMED' AND s.isSplitParent = 0
+          AND s.type = :type""")
+    suspend fun sumConfirmedSettlements(originalId: Long, type: TransactionType): Long
+
+    @Query("""UPDATE transactions
+        SET isSettled = ((SELECT COALESCE(SUM(s.amount), 0) FROM transactions s
+            WHERE s.linkedTransactionId = :originalId
+              AND s.status = 'CONFIRMED' AND s.isSplitParent = 0
+              AND s.type = transactions.type) >= amount),
+            updatedAt = :now
+        WHERE id = :originalId""")
+    suspend fun refreshSettlementState(originalId: Long, now: Long): Int
+
+    @Transaction
+    suspend fun insertAutoTransaction(entity: TransactionEntity): Long {
+        val originalId = entity.linkedTransactionId ?: run {
+            TransactionValidator.requireValid(entity)
+            return insert(entity)
+        }
+        val original = findById(originalId) ?: return ROW_ID_REJECTED_SETTLEMENT
+        val paid = sumConfirmedSettlements(originalId, original.type)
+        val allowed = SettlementCalculator.canApplyPayment(
+            original = original,
+            alreadyPaid = paid,
+            paymentAmount = entity.amount,
+            paymentType = entity.type,
+            paymentDirection = entity.direction,
+            paymentStatus = entity.status
+        ) && TransactionValidator.isValid(entity)
+        if (!allowed) return ROW_ID_REJECTED_SETTLEMENT
+
+        val rowId = insert(entity)
+        if (rowId != ROW_ID_DUPLICATE) {
+            refreshSettlementState(originalId, entity.updatedAt)
+        }
+        return rowId
+    }
 }

@@ -3,7 +3,7 @@
 **Auto-Expense & Cashflow Tracker** untuk Android Native — offline-first, privacy-first, deterministik.
 Menangkap notifikasi m-banking / e-wallet Indonesia secara otomatis lewat `NotificationListenerService`, lalu mengekstrak dan mengklasifikasikannya tanpa AI, LLM, cloud, atau OCR.
 
-> Status: **Tahap 1 & Tahap 2 selesai dan terverifikasi** (fondasi Room/Hilt + parser BCA & GoPay + fixtures JUnit, semua test & build hijau). Tahap 3 belum dimulai. Satu-satunya dokumen arsitektur: file ini.
+> Status: **Tahap 1, 2 & 3 selesai dan terverifikasi** (fondasi Room/Hilt + parser BCA & GoPay + core engine & policy + JUnit, semua test & build hijau). Tahap 4 belum dimulai. Satu-satunya dokumen arsitektur: file ini.
 
 ---
 
@@ -450,8 +450,8 @@ KasaNotificationListenerService
   ▼
 TransactionProcessor (engine, serial via Mutex)
   1. ParserRegistry.find(package) -> parse()
-       - NotTransaction -> stop
-       - Failed -> insert unparsed_logs(reason, rawText) -> stop
+        - NotTransaction -> stop
+        - Failed -> dedup sourceNotificationKey di unparsed_logs, lalu insert unparsed_logs(reason, rawText, payloadHash) -> stop
   2. DedupEngine (DEDUP_WINDOW_MS = 10_000L)
        - Lapisan 1: existsByNotificationKey -> stop (exact, unbounded)
        - Lapisan 2: countDedup(hash, now-10s .. now) > 0 -> stop
@@ -463,7 +463,7 @@ TransactionProcessor (engine, serial via Mutex)
        - match & accountId unambiguous -> CONFIRMED (type/category/account/linked settlement)
        - no match / ambigu -> PENDING (default OUT->EXPENSE, IN->INCOME)
   5. TransactionValidator (A5): wajib accountId!=null sblm CONFIRMED
-  6. Room @Transaction: insert tx (amount + feeAmount); jika settlement -> refresh isSettled atomik
+   6. Room @Transaction (`TransactionDao.insertAutoTransaction`): validasi settlement via `SettlementCalculator` + `TransactionValidator`, insert tx (amount + feeAmount); jika ditolak (`-2L`) → fallback `PENDING`; jika sukses & settlement → `refreshSettlementState` atomik; `-1L` = duplikat unique index
   7. Jika PENDING -> post notifikasi lokal (C1) dengan 3 action + Smart Swap 2-arah:
        - OUT: [Pengeluaran] [Pindah Saldo] [Piutang] / [Bayar Hutang*]
        - IN : [Pemasukan]  [Pindah Saldo] [Hutang]   / [Lunasin Piutang*]
@@ -541,7 +541,7 @@ TransactionProcessor (engine, serial via Mutex)
 - [x] Tahap 0: Diskusi fondasi arsitektur + review 14 item
 - [x] Tahap 1: Setup Gradle, Hilt, Room + entities/DAO + TypeConverter + `exportSchema = true` (terverifikasi: `./gradlew assembleDebug` & `./gradlew test` hijau, `1.json` ter-generate)
 - [x] Tahap 2: ParserRegistry (multi-package + Hilt multibinding) + BcaParser & GopayParser + 26 JUnit fixtures (terverifikasi `./gradlew test` & `assembleDebug` hijau)
-- [ ] Tahap 3: DedupEngine + RuleEngine + TransactionProcessor + unit test
+- [x] Tahap 3: `DedupEngine`, `RuleEngine`, `TransactionProcessor`, `EngineStore`/`RoomEngineStore`, `domain/policy` (`TransactionValidator`, `SplitValidator`, `SettlementCalculator`), `util/Hashing`, `di/EngineModule`, query DAO pendukung + 61 unit test & instrumented DAO test (terverifikasi `./gradlew test assembleDebug` & `compileDebugAndroidTestKotlin` hijau; `1.json` tidak berubah)
 - [ ] Tahap 4: NotificationListenerService + NotificationActionReceiver + triage notifikasi
 - [ ] Tahap 5: Repository + Compose UI (Dashboard, Inbox, Transaksi, Akun, Hutang/Piutang, Settings, Onboarding)
 - [ ] Tahap 6: TriageBottomSheetActivity, Split, Manual Input/Edit
@@ -558,7 +558,7 @@ MVP realistis ~4–8 minggu untuk 1 developer. Risiko utama: variasi format noti
 - `./gradlew lint` / `./gradlew ktlintCheck` (jika ditambahkan)
 - `./gradlew assembleDebug` + uji manual di perangkat dengan notifikasi asli (anonim)
 - Catatan environment: Gradle 8.9 (wrapper `./gradlew`) dan Android SDK (`platforms;android-35`, `build-tools;35.0.0`, `platform-tools`) terpasang di `~/tools/` (`sdk.dir` di `local.properties`, `ANDROID_HOME` di shell rc).
-- Sudah diverifikasi: `./gradlew assembleDebug` (sukses, `app-debug.apk` terbentuk), `./gradlew test` (sukses, `ConvertersTest` 4 test 0 gagal), dan `app/schemas/dev.wafiul.kasa.data.local.db.KasaDatabase/1.json` ter-generate. `KasaDatabaseTest` adalah instrumented test → jalankan via `./gradlew connectedAndroidTest` dengan emulator/perangkat.
+- Sudah diverifikasi: `./gradlew test assembleDebug -Dorg.gradle.jvmargs=-Xmx2g --no-daemon` (sukses; 82 unit test per variant, 0 gagal; `app-debug.apk` terbentuk), `./gradlew compileDebugAndroidTestKotlin` (sukses), dan `app/schemas/dev.wafiul.kasa.data.local.db.KasaDatabase/1.json` tidak berubah sejak Tahap 1. `KasaDatabaseTest` & `TransactionEngineDaoTest` adalah instrumented test → jalankan via `./gradlew connectedAndroidTest` dengan emulator/perangkat.
 
 ---
 

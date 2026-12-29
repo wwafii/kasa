@@ -20,6 +20,9 @@ interface UnparsedLogDao {
     @Query("SELECT * FROM unparsed_logs WHERE isResolved = 0 ORDER BY postedAt DESC")
     fun observeUnresolved(): Flow<List<UnparsedLogEntity>>
 
+    @Query("SELECT EXISTS(SELECT 1 FROM unparsed_logs WHERE sourceNotificationKey = :key)")
+    suspend fun existsByNotificationKey(key: String): Boolean
+
     @Query("""UPDATE unparsed_logs
         SET rawText = NULL
         WHERE postedAt < :cutoff AND rawText IS NOT NULL""")
