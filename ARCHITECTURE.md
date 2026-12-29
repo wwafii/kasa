@@ -3,7 +3,7 @@
 **Auto-Expense & Cashflow Tracker** untuk Android Native — offline-first, privacy-first, deterministik.
 Menangkap notifikasi m-banking / e-wallet Indonesia secara otomatis lewat `NotificationListenerService`, lalu mengekstrak dan mengklasifikasikannya tanpa AI, LLM, cloud, atau OCR.
 
-> Status: **Tahap 1 selesai & terverifikasi build** (`assembleDebug` + `test` hijau, `app/schemas/.../1.json` ter-generate). Tahap 2 belum dimulai. Satu-satunya dokumen arsitektur: file ini.
+> Status: **Tahap 1 & Tahap 2 selesai dan terverifikasi** (fondasi Room/Hilt + parser BCA & GoPay + fixtures JUnit, semua test & build hijau). Tahap 3 belum dimulai. Satu-satunya dokumen arsitektur: file ini.
 
 ---
 
@@ -369,13 +369,13 @@ data class NotificationPayload(
     val sourcePackage: String,
     val notificationKey: String?,
     val postedAt: Long,
-    val title: String?,
-    val text: String?,
-    val bigText: String?,
-    val subText: String?
+    val title: String? = null,
+    val text: String? = null,
+    val bigText: String? = null,
+    val subText: String? = null
 ) {
-    val content: String = listOfNotNull(title, bigText, text, subText)
-        .joinToString("\n").trim()
+    // Computed get(): selalu sinkron walau payload.copy() dipanggil; bigText menggantikan preview text
+    val content: String get() = /* bigText (atau text) digabung title & subText tanpa duplikasi */ ...
 }
 
 data class ParseResult(
@@ -383,11 +383,13 @@ data class ParseResult(
     val direction: Direction,
     val counterparty: String? = null,
     val accountHint: String? = null,
-    val occurredAt: Long? = null,
-    val feeAmount: Long = 0L,            // B4: biaya admin, 0 jika tidak ada
+    val occurredAt: Long? = null,          // dibiarkan null; processor memakai payload.postedAt (epoch exact)
+    val feeAmount: Long = 0L,              // B4: biaya admin, 0 jika tidak ada
     val parserKey: String,
     val rawText: String
-)
+) {
+    init { require(amount > 0L); require(feeAmount >= 0L) }
+}
 
 sealed interface ParseOutcome {
     data class Success(val data: ParseResult) : ParseOutcome
@@ -398,71 +400,38 @@ sealed interface ParseOutcome {
 interface BankNotificationParser {
     val packageName: String
     val parserKey: String
+    val supportedPackages: Set<String> get() = setOf(packageName) // default = primary package (multi-app friendly)
     fun parse(payload: NotificationPayload): ParseOutcome
 }
 
 class ParserRegistry(parsers: Set<@JvmSuppressWildcards BankNotificationParser>) {
-    private val byPackage = parsers.associateBy { it.packageName }
-    fun find(packageName: String): BankNotificationParser? = byPackage[packageName]
+    val supportedPackages: Set<String>
+    fun find(packageName: String): BankNotificationParser?
 }
 ```
 
-### Contoh Implementasi: BCA & GoPay
-```kotlin
-class BcaParser : BankNotificationParser {
-    override val packageName = "com.bca"
-    override val parserKey = "bca"
-    private val amountRx = Regex("""Rp\s?([\d.]+)(?:,\d{2})?""", RegexOption.IGNORE_CASE)
-    private val debitRx  = Regex("""(transfer|pembayaran|bayar|debit|beli)""", RegexOption.IGNORE_CASE)
-    private val creditRx = Regex("""(terima|masuk|kredit|receive)""", RegexOption.IGNORE_CASE)
+### Implementasi BCA & GoPay (Multi-Package & Hilt Multibinding)
+`BcaParser` dan `GopayParser` mendelegasikan parsing ke `parser/internal/DeterministicBankParser` dengan profil deklaratif `ParserProfile` masing-masing sehingga logika ekstraksi bersama tidak terduplikasi, sementara aturan spesifik tiap bank tetap terisolasi. DI memakai Hilt `@Binds @IntoSet` di `di/ParserModule.kt` (Strategy Pattern compile-safe).
 
-    override fun parse(payload: NotificationPayload): ParseOutcome {
-        val text = payload.content
-        if (text.isBlank()) return ParseOutcome.NotTransaction("empty")
-        if (Regex("""otp|kode\s+akses""", RegexOption.IGNORE_CASE).containsMatchIn(text))
-            return ParseOutcome.NotTransaction("otp/non-transaction")
+Package Play Store (sudah diverifikasi) yang didukung:
+| Parser | `packageName` (primary) | `supportedPackages` | Arah `topUpDirection` |
+|---|---|---|---|
+| `BcaParser` | `com.bca` | `com.bca` (BCA mobile), `com.bca.mybca.omni.android` (myBCA) | `OUT` (top up wallet memotong saldo bank) |
+| `GopayParser` | `com.gojek.gopay` | `com.gojek.gopay` (GoPay standalone), `com.gojek.app` (Gojek) | `IN` (top up menambah saldo GoPay) |
 
-        val amount = amountRx.find(text)?.groupValues?.get(1)
-            ?.replace(".", "")?.toLongOrNull()
-            ?: return ParseOutcome.Failed("amount_not_found", text)
-
-        val direction = when {
-            creditRx.containsMatchIn(text) -> Direction.IN
-            debitRx.containsMatchIn(text)  -> Direction.OUT
-            else -> return ParseOutcome.Failed("direction_not_found", text)
-        }
-        val counterparty = Regex("""(?:ke|dari)\s+([A-Za-z0-9 .'-]{2,40})""", RegexOption.IGNORE_CASE)
-            .find(text)?.groupValues?.get(1)?.trim()
-        return ParseOutcome.Success(ParseResult(amount, direction, counterparty, null, null,
-            feeAmount = 0L, parserKey = parserKey, rawText = text))
-    }
-}
-
-class GopayParser : BankNotificationParser {
-    override val packageName = "com.gojek.gopay" // verifikasi package aktual saat impl
-    override val parserKey = "gopay"
-    private val amountRx = Regex("""Rp\s?([\d.]+)""", RegexOption.IGNORE_CASE)
-    override fun parse(payload: NotificationPayload): ParseOutcome {
-        val text = payload.content
-        val amount = amountRx.find(text)?.groupValues?.get(1)?.replace(".", "")?.toLongOrNull()
-            ?: return ParseOutcome.Failed("amount_not_found", text)
-        val direction = when {
-            text.contains("terima", true) || text.contains("masuk", true) -> Direction.IN
-            text.contains("bayar", true) || text.contains("kirim", true) -> Direction.OUT
-            else -> return ParseOutcome.Failed("direction_not_found", text)
-        }
-        val counterparty = Regex("""(?:ke|dari)\s+(.+?)(?:\s+sebesar|$)""", RegexOption.IGNORE_CASE)
-            .find(text)?.groupValues?.get(1)?.trim()
-        return ParseOutcome.Success(ParseResult(amount, direction, counterparty, null, null,
-            feeAmount = 0L, parserKey = parserKey, rawText = text))
-    }
-}
-```
+Aturan deterministik inti:
+- **Nominal `Long` wajib berprefix `Rp`/`IDR`** — mencegah nomor rekening/kode OTP terbaca sebagai nominal. Format didukung: `25.000`, `25.000,50` (sen dibuang), `Rp.25.000`, serta `25,000` (format ribuan locale Inggris). Jika tanpa prefix mata uang → `Failed("amount_not_found")`.
+- **Pemisahan `feeAmount` & saldo**: nominal berlabel `biaya admin/transaksi/layanan/transfer` masuk `feeAmount` (dikecualikan dari kandidat nominal utama), dan angka yang langsung didahului label `saldo/sisa saldo/saldo akhir` diabaikan.
+- **Arah IN/OUT berbasis posisi frasa spesifik dulu, lalu keyword umum**: `transfer ke` / `kirim uang` / `pembayaran` / `pembelian` / `saldo terpotong` / `tarik tunai` → `OUT`; `transfer dari` / `dana masuk` / `menerima uang` / `saldo bertambah` / `setor tunai` / `refund` → `IN`. Keyword `kredit` yang didahului `kartu ` tidak dihitung sebagai mutasi kredit (bayar kartu kredit = `OUT`).
+- **`NotTransaction` (berhenti tanpa `unparsed_logs`)**: konten kosong, OTP/kode akses/PIN, aktivitas keamanan akun (login/perangkat baru/aktivasi), pengingat tagihan belum dibayar, promo tanpa indikator transaksi berhasil, info cek saldo (BCA), GoPay Coins (loyalty, bukan Rupiah), pembayaran tunai ke driver (Gojek), dan notifikasi non-keuangan seperti tracking kurir (`not_a_financial_transaction`).
+- **`Failed` (lanjut ke `unparsed_logs`)**: teks terindikasi transaksi finansial namun nominal (`amount_not_found`) atau arah (`direction_not_found`) tidak dapat diekstrak.
+- `ParserRegistry` mengindeks semua `supportedPackages` dan **melempar `IllegalArgumentException` saat inisialisasi bila ada dua parser mengklaim package yang sama** (fail-fast).
+- Tambahkan fixture baru cukup dengan menaruh file `.properties` baru di `src/test/resources/fixtures/<bank>/` — `FixtureRunner` otomatis menjalankan seluruh file di folder tersebut dan gagal bila jumlah fixture turun di bawah batas minimum.
 
 ### Strategi Pengujian Parser
-- Parser & RuleEngine = **murni Kotlin** (tanpa Android framework) → JUnit cepat.
-- Fixture teks notifikasi asli (di-anonimkan) di `src/test/resources/fixtures/<bank>/`.
-- Setiap bank punya test: valid debit, valid kredit, biaya admin, OTP/promo (NotTransaction), format baru (Failed → `unparsed_logs`).
+- Parser & RuleEngine = **murni Kotlin** (tanpa Android framework) → JUnit4 cepat, nol dependency JSON tambahan.
+- Fixture di `src/test/resources/fixtures/<bank>/*.properties` (UTF-8, dimuat lewat `InputStreamReader(UTF_8)`): key `package` (opsional), `title`, `text`, `bigText`, `subText`, `outcome` (`SUCCESS`/`NOT_TRANSACTION`/`FAILED`), `amount`, `direction`, `counterparty`, `accountHint`, `feeAmount`, `reason`.
+- Setiap bank punya test: valid debit, valid kredit, biaya admin, arah ambigu `ke ... dari ...`, top-up arah beda bank vs wallet, kartu kredit, sen/format Inggris, OTP/promo/login/Coins/tunai (NotTransaction), format baru tanpa `Rp` / tanpa arah (`Failed` → `unparsed_logs`), serta unit test `NotificationPayload`, `ParseResult` invariant, dan `ParserRegistry`.
 
 ---
 
@@ -571,7 +540,7 @@ TransactionProcessor (engine, serial via Mutex)
 ## 9. Roadmap (Tahapan)
 - [x] Tahap 0: Diskusi fondasi arsitektur + review 14 item
 - [x] Tahap 1: Setup Gradle, Hilt, Room + entities/DAO + TypeConverter + `exportSchema = true` (terverifikasi: `./gradlew assembleDebug` & `./gradlew test` hijau, `1.json` ter-generate)
-- [ ] Tahap 2: ParserRegistry + 2 parser (BCA, GoPay) + JUnit fixtures
+- [x] Tahap 2: ParserRegistry (multi-package + Hilt multibinding) + BcaParser & GopayParser + 26 JUnit fixtures (terverifikasi `./gradlew test` & `assembleDebug` hijau)
 - [ ] Tahap 3: DedupEngine + RuleEngine + TransactionProcessor + unit test
 - [ ] Tahap 4: NotificationListenerService + NotificationActionReceiver + triage notifikasi
 - [ ] Tahap 5: Repository + Compose UI (Dashboard, Inbox, Transaksi, Akun, Hutang/Piutang, Settings, Onboarding)
