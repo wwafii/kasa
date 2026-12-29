@@ -13,7 +13,7 @@ data class UnparsedLogEntity(
     val sourcePackage: String,
     val sourceNotificationKey: String? = null,
     val postedAt: Long,
-    val rawText: String,
+    val rawText: String?,
     val reason: String,
     val payloadHash: String? = null,
     val isResolved: Boolean = false

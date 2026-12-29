@@ -7,6 +7,11 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import dev.wafiul.kasa.data.local.dao.AccountDao
+import dev.wafiul.kasa.data.local.dao.CategoryDao
+import dev.wafiul.kasa.data.local.dao.RuleDao
+import dev.wafiul.kasa.data.local.dao.TransactionDao
+import dev.wafiul.kasa.data.local.dao.UnparsedLogDao
 import dev.wafiul.kasa.data.local.db.KasaDatabase
 import javax.inject.Singleton
 
@@ -18,4 +23,19 @@ object DatabaseModule {
     @Singleton
     fun provideKasaDatabase(@ApplicationContext context: Context): KasaDatabase =
         Room.databaseBuilder(context, KasaDatabase::class.java, "kasa.db").build()
+
+    @Provides
+    fun provideAccountDao(db: KasaDatabase): AccountDao = db.accountDao()
+
+    @Provides
+    fun provideCategoryDao(db: KasaDatabase): CategoryDao = db.categoryDao()
+
+    @Provides
+    fun provideTransactionDao(db: KasaDatabase): TransactionDao = db.transactionDao()
+
+    @Provides
+    fun provideRuleDao(db: KasaDatabase): RuleDao = db.ruleDao()
+
+    @Provides
+    fun provideUnparsedLogDao(db: KasaDatabase): UnparsedLogDao = db.unparsedLogDao()
 }

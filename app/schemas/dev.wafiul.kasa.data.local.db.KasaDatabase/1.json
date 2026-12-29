@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "4816dba13b121ac7f196b37bb9c08cf7",
+    "identityHash": "16cfa6313fff7de166c499efe2814343",
     "entities": [
       {
         "tableName": "accounts",
@@ -680,7 +680,7 @@
       },
       {
         "tableName": "unparsed_logs",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sourcePackage` TEXT NOT NULL, `sourceNotificationKey` TEXT, `postedAt` INTEGER NOT NULL, `rawText` TEXT NOT NULL, `reason` TEXT NOT NULL, `payloadHash` TEXT, `isResolved` INTEGER NOT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sourcePackage` TEXT NOT NULL, `sourceNotificationKey` TEXT, `postedAt` INTEGER NOT NULL, `rawText` TEXT, `reason` TEXT NOT NULL, `payloadHash` TEXT, `isResolved` INTEGER NOT NULL)",
         "fields": [
           {
             "fieldPath": "id",
@@ -710,7 +710,7 @@
             "fieldPath": "rawText",
             "columnName": "rawText",
             "affinity": "TEXT",
-            "notNull": true
+            "notNull": false
           },
           {
             "fieldPath": "reason",
@@ -755,7 +755,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '4816dba13b121ac7f196b37bb9c08cf7')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '16cfa6313fff7de166c499efe2814343')"
     ]
   }
 }

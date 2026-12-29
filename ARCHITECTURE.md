@@ -236,7 +236,7 @@ data class UnparsedLogEntity(
     val sourcePackage: String,
     val sourceNotificationKey: String? = null,
     val postedAt: Long,
-    val rawText: String,
+    val rawText: String?,                    // di-null-kan oleh UnparsedLogDao.purgeRawTextBefore (retensi C2)
     val reason: String,
     val payloadHash: String? = null,
     val isResolved: Boolean = false
