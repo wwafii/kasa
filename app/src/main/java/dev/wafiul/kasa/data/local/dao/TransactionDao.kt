@@ -132,6 +132,11 @@ interface TransactionDao {
     suspend fun sumConfirmedSettlements(originalId: Long, type: TransactionType): Long
 
     @Query("""UPDATE transactions
+        SET status = 'IGNORED', updatedAt = :now
+        WHERE id = :id AND status = 'PENDING'""")
+    suspend fun ignorePending(id: Long, now: Long): Int
+
+    @Query("""UPDATE transactions
         SET isSettled = ((SELECT COALESCE(SUM(s.amount), 0) FROM transactions s
             WHERE s.linkedTransactionId = :originalId
               AND s.status = 'CONFIRMED' AND s.isSplitParent = 0

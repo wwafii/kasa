@@ -7,7 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import dagger.hilt.android.EntryPointAccessors
-import dev.wafiul.kasa.data.repository.TriageOutcome
+import dev.wafiul.kasa.domain.model.TriageOutcome
 import dev.wafiul.kasa.domain.policy.TriageAction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope

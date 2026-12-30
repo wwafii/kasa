@@ -13,6 +13,9 @@ import dev.wafiul.kasa.domain.model.TransactionType
 import dev.wafiul.kasa.domain.policy.SettlementCalculator
 import dev.wafiul.kasa.domain.policy.TransactionValidator
 import java.time.Clock
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 class FakeTriageStore(
     val transactions: MutableList<TransactionEntity> = mutableListOf(),
@@ -20,6 +23,20 @@ class FakeTriageStore(
     val rules: MutableList<RuleEntity> = mutableListOf(),
     private val clock: Clock = Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC)
 ) : TriageStore {
+
+    private val pendingFlow = MutableStateFlow<List<TransactionEntity>>(emptyList())
+
+    init {
+        syncPending()
+    }
+
+    fun syncPending() {
+        pendingFlow.value = transactions
+            .filter { it.status == TransactionStatus.PENDING && !it.isSplitParent }
+            .sortedByDescending { it.occurredAt }
+    }
+
+    override fun observePending(): Flow<List<TransactionEntity>> = pendingFlow.asStateFlow()
 
     override suspend fun findTransactionById(id: Long): TransactionEntity? =
         transactions.firstOrNull { it.id == id }
@@ -73,6 +90,7 @@ class FakeTriageStore(
             }
         }
         if (rule != null) rules += rule
+        syncPending()
         return CONFIRM_SUCCESS
     }
 }

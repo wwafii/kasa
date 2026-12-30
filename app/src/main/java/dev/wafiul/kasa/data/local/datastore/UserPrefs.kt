@@ -3,6 +3,7 @@ package dev.wafiul.kasa.data.local.datastore
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -27,6 +28,10 @@ class UserPrefs @Inject constructor(
         prefs[RAW_TEXT_RETENTION_DAYS] ?: DEFAULT_RETENTION_DAYS
     }
 
+    val onboardingCompleted: Flow<Boolean> = context.kasaDataStore.data.map { prefs ->
+        prefs[ONBOARDING_COMPLETED] ?: false
+    }
+
     suspend fun setMonitoredPackagesOverride(packages: Set<String>) {
         context.kasaDataStore.edit { prefs ->
             prefs[MONITORED_PACKAGES_OVERRIDE] = packages
@@ -40,9 +45,16 @@ class UserPrefs @Inject constructor(
         }
     }
 
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        context.kasaDataStore.edit { prefs ->
+            prefs[ONBOARDING_COMPLETED] = completed
+        }
+    }
+
     companion object {
         const val DEFAULT_RETENTION_DAYS = 7
         private val MONITORED_PACKAGES_OVERRIDE = stringSetPreferencesKey("monitored_packages_override")
         private val RAW_TEXT_RETENTION_DAYS = intPreferencesKey("raw_text_retention_days")
+        private val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
     }
 }

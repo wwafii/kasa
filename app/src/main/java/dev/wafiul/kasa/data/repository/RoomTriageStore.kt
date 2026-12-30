@@ -9,11 +9,14 @@ import dev.wafiul.kasa.data.local.entity.TransactionEntity
 import dev.wafiul.kasa.domain.model.TransactionType
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.Flow
 
 @Singleton
 class RoomTriageStore @Inject constructor(
     private val db: KasaDatabase
 ) : TriageStore {
+
+    override fun observePending(): Flow<List<TransactionEntity>> = db.transactionDao().observePending()
 
     override suspend fun findTransactionById(id: Long): TransactionEntity? =
         db.transactionDao().findById(id)

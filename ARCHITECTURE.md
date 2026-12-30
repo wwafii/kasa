@@ -3,7 +3,7 @@
 **Auto-Expense & Cashflow Tracker** untuk Android Native — offline-first, privacy-first, deterministik.
 Menangkap notifikasi m-banking / e-wallet Indonesia secara otomatis lewat `NotificationListenerService`, lalu mengekstrak dan mengklasifikasikannya tanpa AI, LLM, cloud, atau OCR.
 
-> Status: **Tahap 1–4 selesai dan terverifikasi** (fondasi Room/Hilt + parser BCA & GoPay + core engine & policy + NotificationListenerService/1-tap triage + JUnit, semua test, build & lint hijau). Tahap 5 belum dimulai. Satu-satunya dokumen arsitektur: file ini.
+> Status: **Tahap 1–4 + Tahap 5a selesai dan terverifikasi** (fondasi Room/Hilt + parser BCA & GoPay + core engine & policy + NotificationListenerService/1-tap triage + repository interfaces/Compose fondasi & 3 layar Onboarding/Dashboard/Inbox; semua test, build & lint hijau). Sisa Tahap 5b/5c: Transaksi, Akun, Hutang/Piutang, Settings, `TriageBottomSheetActivity`. Satu-satunya dokumen arsitektur: file ini.
 
 ---
 
@@ -548,7 +548,8 @@ TransactionProcessor (engine, serial via Mutex)
 - [x] Tahap 2: ParserRegistry (multi-package + Hilt multibinding) + BcaParser & GopayParser + 26 JUnit fixtures (terverifikasi `./gradlew test` & `assembleDebug` hijau)
 - [x] Tahap 3: `DedupEngine`, `RuleEngine`, `TransactionProcessor`, `EngineStore`/`RoomEngineStore`, `domain/policy` (`TransactionValidator`, `SplitValidator`, `SettlementCalculator`), `util/Hashing`, `di/EngineModule`, query DAO pendukung + 61 unit test & instrumented DAO test (terverifikasi `./gradlew test assembleDebug` & `compileDebugAndroidTestKotlin` hijau; `1.json` tidak berubah)
 - [x] Tahap 4: `UserPrefs` DataStore, `NotificationMonitorPolicy`, `KasaNotificationListenerService` (B1/B2), `StatusBarNotificationMapper`, `TriageNotifier` (C1), `NotificationActionReceiver` + Hilt `TriageEntryPoint`, `TriageActionPolicy`/`TriageRepository`/`RoomTriageStore`, `TransactionDao.confirmPending` atomik + 28 unit test & instrumented DAO test (terverifikasi `./gradlew test assembleDebug compileDebugAndroidTestKotlin lint` hijau, 110 unit test/variant; `1.json` tidak berubah)
-- [ ] Tahap 5: Repository + Compose UI (Dashboard, Inbox, Transaksi, Akun, Hutang/Piutang, Settings, Onboarding)
+- [x] Tahap 5a: `domain/repository` + `RepositoryModule` + seed `CategoryDefaults`, `DateTimeUtil` (B5), `KasaTheme` + `AmountText(tnum)`, `MainActivity`/`KasaNavHost`, `Onboarding`, `Dashboard`, `Inbox` (116 unit test/variant, lint hijau)
+- [ ] Tahap 5b/5c: Compose UI sisanya (Transaksi, Akun, Hutang/Piutang, Settings, `TriageBottomSheetActivity`)
 - [ ] Tahap 6: TriageBottomSheetActivity, Split, Manual Input/Edit
 - [ ] Tahap 7: Export/Import JSON & CSV via SAF, Health Check OEM, WorkManager purge
 - [ ] Tahap 8: Instrumented test + hardening + polish tnum/semantic colors
@@ -563,7 +564,7 @@ MVP realistis ~4–8 minggu untuk 1 developer. Risiko utama: variasi format noti
 - `./gradlew lint` / `./gradlew ktlintCheck` (jika ditambahkan)
 - `./gradlew assembleDebug` + uji manual di perangkat dengan notifikasi asli (anonim)
 - Catatan environment: Gradle 8.9 (wrapper `./gradlew`) dan Android SDK (`platforms;android-35`, `build-tools;35.0.0`, `platform-tools`) terpasang di `~/tools/` (`sdk.dir` di `local.properties`, `ANDROID_HOME` di shell rc).
-- Sudah diverifikasi: `./gradlew test assembleDebug compileDebugAndroidTestKotlin lint -Dorg.gradle.jvmargs=-Xmx2g --no-daemon` (sukses; 110 unit test per variant, 0 gagal, 0 error lint; `app-debug.apk` terbentuk), dan `app/schemas/dev.wafiul.kasa.data.local.db.KasaDatabase/1.json` tidak berubah sejak Tahap 1. `KasaDatabaseTest` & `TransactionEngineDaoTest` adalah instrumented test → jalankan via `./gradlew connectedAndroidTest` dengan emulator/perangkat.
+- Sudah diverifikasi: `./gradlew test assembleDebug compileDebugAndroidTestKotlin lint -Dorg.gradle.jvmargs=-Xmx2g --no-daemon` (sukses; 116 unit test per variant, 0 gagal, 0 error lint; `app-debug.apk` terbentuk), dan `app/schemas/dev.wafiul.kasa.data.local.db.KasaDatabase/1.json` tidak berubah sejak Tahap 1. `KasaDatabaseTest` & `TransactionEngineDaoTest` adalah instrumented test → jalankan via `./gradlew connectedAndroidTest` dengan emulator/perangkat.
 
 ---
 
@@ -584,7 +585,7 @@ MVP realistis ~4–8 minggu untuk 1 developer. Risiko utama: variasi format noti
 - [x] **B2. Notifikasi Terlewat Saat Service Di-rebind OS** — **Fix:** sweep 1x `activeNotifications` di `onListenerConnected()` (lepati package Kasa sendiri). Batasan platform: hanya notifikasi yang masih tampil yang bisa dipulihkan (D4).
 - [x] **B3. Multi-Akun dengan `sourcePackage` Sama** — **Fix:** filter `isActive = 1`, disambiguasi `accountHint` (4 digit terakhir); jika tetap ambigu → `accountId = null` saat `PENDING` dan **jangan** auto-`CONFIRMED` (D2).
 - [x] **B4. Biaya Admin pada `TRANSFER` (DISEPAKATI, D1)** — **Fix:** `feeAmount: Long = 0L` di `ParseResult` & `TransactionEntity`; 1 notifikasi = 1 baris; `observeAccountBalanceDelta` memakai `amount + feeAmount` di sisi keluar; `observeMonthlyCashflow` menjumlahkan `feeAmount` ke `expense` (`SUM(CASE WHEN type='EXPENSE' THEN amount WHEN type='TRANSFER' THEN feeAmount ELSE 0 END)`).
-- [ ] **B5. Timezone Batas Bulan** — **Fix:** `from`/`to` dihitung dengan `ZoneId.systemDefault()` / preferensi `Asia/Jakarta` sebelum `toEpochMilli()`.
+- [x] **B5. Timezone Batas Bulan** — **Fix:** `DateTimeUtil.monthRange` menghitung `from`/`to` dengan `Asia/Jakarta` sebelum `toEpochMilli()`; diuji di `DateTimeUtilTest`.
 
 ### C. Notifikasi Android, Privasi & Release Build
 

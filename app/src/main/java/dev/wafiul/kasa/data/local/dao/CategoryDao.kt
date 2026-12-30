@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import dev.wafiul.kasa.data.local.entity.CategoryEntity
 import dev.wafiul.kasa.domain.model.TransactionType
@@ -23,4 +24,14 @@ interface CategoryDao {
 
     @Query("SELECT * FROM categories WHERE isActive = 1 AND type = :type ORDER BY name ASC")
     fun observeActiveByType(type: TransactionType): Flow<List<CategoryEntity>>
+
+    @Query("SELECT COUNT(*) FROM categories")
+    suspend fun count(): Int
+
+    @Transaction
+    suspend fun seedDefaultsIfEmpty(defaults: List<CategoryEntity>) {
+        if (count() == 0) {
+            defaults.forEach { insert(it) }
+        }
+    }
 }

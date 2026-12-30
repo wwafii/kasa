@@ -7,7 +7,9 @@ import dev.wafiul.kasa.data.local.dao.CONFIRM_REJECTED_SETTLEMENT
 import dev.wafiul.kasa.data.local.dao.CONFIRM_SUCCESS
 import dev.wafiul.kasa.data.local.entity.TransactionEntity
 import dev.wafiul.kasa.domain.model.Direction
+import dev.wafiul.kasa.domain.model.PendingTriageItem
 import dev.wafiul.kasa.domain.model.TriageNotificationData
+import dev.wafiul.kasa.domain.model.TriageOutcome
 import dev.wafiul.kasa.domain.model.TransactionStatus
 import dev.wafiul.kasa.domain.model.TransactionType
 import dev.wafiul.kasa.domain.policy.TriageAction
@@ -18,6 +20,8 @@ import java.time.Clock
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -27,6 +31,13 @@ class TriageRepository @Inject constructor(
     private val clock: Clock
 ) {
     private val mutex = Mutex()
+
+    fun observePendingItems(): Flow<List<PendingTriageItem>> = store.observePending().map { rows ->
+        rows.map { tx ->
+            val swap = TriageActionPolicy.selectSmartSwap(tx, store.findOpenDebtOrReceivable(targetTypeFor(tx.direction)))
+            PendingTriageItem(transaction = tx, options = TriageActionPolicy.options(tx, swap))
+        }
+    }
 
     suspend fun buildNotification(transactionId: Long): TriageNotificationData? = mutex.withLock {
         val tx = store.findTransactionById(transactionId)?.takeIf { it.status == TransactionStatus.PENDING }
@@ -87,12 +98,4 @@ class TriageRepository @Inject constructor(
 
     private fun targetTypeFor(direction: Direction): TransactionType =
         if (direction == Direction.OUT) TransactionType.DEBT else TransactionType.RECEIVABLE
-}
-
-sealed interface TriageOutcome {
-    data class Applied(val updated: TransactionEntity, val ruleSaved: Boolean) : TriageOutcome
-    data object AlreadyResolved : TriageOutcome
-    data object NotFound : TriageOutcome
-    data class Rejected(val reason: TriageRejection) : TriageOutcome
-    data object Failed : TriageOutcome
 }

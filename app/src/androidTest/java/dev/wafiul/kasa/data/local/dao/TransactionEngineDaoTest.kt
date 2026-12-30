@@ -8,6 +8,7 @@ import dev.wafiul.kasa.data.local.entity.AccountEntity
 import dev.wafiul.kasa.data.local.entity.TransactionEntity
 import dev.wafiul.kasa.data.local.entity.UnparsedLogEntity
 import dev.wafiul.kasa.domain.model.AccountType
+import dev.wafiul.kasa.domain.policy.CategoryDefaults
 import dev.wafiul.kasa.domain.model.Direction
 import dev.wafiul.kasa.domain.model.TransactionStatus
 import dev.wafiul.kasa.domain.model.TransactionType
@@ -243,6 +244,23 @@ class TransactionEngineDaoTest {
                 dao.confirmPending(finalPayId, TransactionType.DEBT, Direction.OUT, accId, null, null, 0L, debtId, 37L)
             )
             assertTrue(dao.findById(debtId)!!.isSettled)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun seedDefaultsIfEmpty_is_idempotent() = runBlocking {
+        val db = openDb()
+        try {
+            val dao = db.categoryDao()
+            assertTrue(dao.observeActive().first().isEmpty())
+            dao.seedDefaultsIfEmpty(CategoryDefaults.entries)
+            val seeded = dao.observeActive().first()
+            assertEquals(CategoryDefaults.entries.size, seeded.size)
+            assertTrue(seeded.all { it.isSystem && it.isActive })
+            dao.seedDefaultsIfEmpty(CategoryDefaults.entries)
+            assertEquals(seeded.size, dao.observeActive().first().size)
         } finally {
             db.close()
         }

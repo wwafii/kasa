@@ -6,6 +6,7 @@ import dev.wafiul.kasa.data.local.entity.RuleEntity
 import dev.wafiul.kasa.data.local.entity.TransactionEntity
 import dev.wafiul.kasa.domain.model.AccountType
 import dev.wafiul.kasa.domain.model.Direction
+import dev.wafiul.kasa.domain.model.TriageOutcome
 import dev.wafiul.kasa.domain.model.TransactionStatus
 import dev.wafiul.kasa.domain.model.TransactionType
 import dev.wafiul.kasa.domain.policy.TriageAction
@@ -154,6 +155,8 @@ class TriageRepositoryTest {
     @Test
     fun triage_returns_failed_when_store_throws() = runTest {
         val throwingStore = object : TriageStore {
+            override fun observePending(): kotlinx.coroutines.flow.Flow<List<TransactionEntity>> =
+                kotlinx.coroutines.flow.emptyFlow()
             override suspend fun findTransactionById(id: Long): TransactionEntity? = throw IllegalStateException("db_locked")
             override suspend fun findActiveAccounts(): List<AccountEntity> = emptyList()
             override suspend fun findOpenDebtOrReceivable(type: TransactionType): List<TransactionEntity> = emptyList()
