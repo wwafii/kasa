@@ -8,8 +8,8 @@ import dev.wafiul.kasa.domain.model.TriageOutcome
 import dev.wafiul.kasa.domain.model.TransactionStatus
 import dev.wafiul.kasa.domain.model.TransactionType
 import dev.wafiul.kasa.domain.policy.TriageAction
+import dev.wafiul.kasa.domain.policy.TransactionValidator
 import dev.wafiul.kasa.domain.repository.TransactionRepository
-import java.time.Clock
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
@@ -17,8 +17,7 @@ import kotlinx.coroutines.flow.Flow
 @Singleton
 class RoomTransactionRepository @Inject constructor(
     private val db: KasaDatabase,
-    private val triageRepository: TriageRepository,
-    private val clock: Clock
+    private val triageRepository: TriageRepository
 ) : TransactionRepository {
 
     override fun observeFiltered(
@@ -48,4 +47,22 @@ class RoomTransactionRepository @Inject constructor(
 
     override suspend fun ignorePending(transactionId: Long, now: Long): Boolean =
         db.transactionDao().ignorePending(transactionId, now) > 0
+
+    override suspend fun insertManual(transaction: TransactionEntity): Long {
+        val manual = transaction.copy(
+            status = dev.wafiul.kasa.domain.model.TransactionStatus.CONFIRMED,
+            sourcePackage = null,
+            sourceNotificationKey = null,
+            dedupHash = null,
+            parserKey = null,
+            rawNotificationText = null,
+            ruleId = null,
+            parentTransactionId = null,
+            isSplitParent = false,
+            linkedTransactionId = null,
+            isSettled = false
+        )
+        require(TransactionValidator.isValid(manual)) { "Transaksi manual tidak valid" }
+        return db.transactionDao().insert(manual)
+    }
 }

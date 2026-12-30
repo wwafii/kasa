@@ -1,48 +1,79 @@
 package dev.wafiul.kasa.ui.navigation
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.getValue
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import dev.wafiul.kasa.ui.accounts.AccountsScreen
 import dev.wafiul.kasa.ui.dashboard.DashboardScreen
 import dev.wafiul.kasa.ui.inbox.InboxScreen
 import dev.wafiul.kasa.ui.onboarding.OnboardingScreen
+import dev.wafiul.kasa.ui.transactions.TransactionsScreen
 
 object KasaDestinations {
     const val ONBOARDING = "onboarding"
     const val DASHBOARD = "dashboard"
     const val INBOX = "inbox"
+    const val TRANSACTIONS = "transactions"
+    const val ACCOUNTS = "accounts"
 }
 
 @Composable
 fun KasaNavHost(
     startDestination: String,
-    onRequestNotificationPermission: () -> Unit,
-    modifier: Modifier = Modifier
+    onRequestNotificationPermission: () -> Unit
 ) {
     val navController = rememberNavController()
+    val navigationViewModel: NavigationViewModel = hiltViewModel()
+    val pendingCount by navigationViewModel.pendingCount.collectAsStateWithLifecycle()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route ?: startDestination
 
-    NavHost(
-        navController = navController,
-        startDestination = startDestination,
-        modifier = modifier
-    ) {
-        composable(KasaDestinations.ONBOARDING) {
-            OnboardingScreen(
-                onRequestNotificationPermission = onRequestNotificationPermission,
-                onComplete = {
-                    navController.navigate(KasaDestinations.DASHBOARD) {
-                        popUpTo(KasaDestinations.ONBOARDING) { inclusive = true }
+    KasaAppScaffold(
+        currentRoute = currentRoute,
+        pendingCount = pendingCount,
+        onNavigate = { route ->
+            navController.navigate(route) {
+                popUpTo(KasaDestinations.DASHBOARD)
+                launchSingleTop = true
+            }
+        },
+        onBack = { navController.popBackStack() }
+    ) { padding ->
+        NavHost(
+            navController = navController,
+            startDestination = startDestination
+        ) {
+            composable(KasaDestinations.ONBOARDING) {
+                OnboardingScreen(
+                    contentPadding = padding,
+                    onRequestNotificationPermission = onRequestNotificationPermission,
+                    onComplete = {
+                        navController.navigate(KasaDestinations.DASHBOARD) {
+                            popUpTo(KasaDestinations.ONBOARDING) { inclusive = true }
+                        }
                     }
-                }
-            )
-        }
-        composable(KasaDestinations.DASHBOARD) {
-            DashboardScreen(onOpenInbox = { navController.navigate(KasaDestinations.INBOX) })
-        }
-        composable(KasaDestinations.INBOX) {
-            InboxScreen(onBack = { navController.popBackStack() })
+                )
+            }
+            composable(KasaDestinations.DASHBOARD) {
+                DashboardScreen(
+                    contentPadding = padding,
+                    onOpenInbox = { navController.navigate(KasaDestinations.INBOX) }
+                )
+            }
+            composable(KasaDestinations.INBOX) {
+                InboxScreen(contentPadding = padding)
+            }
+            composable(KasaDestinations.TRANSACTIONS) {
+                TransactionsScreen(contentPadding = padding)
+            }
+            composable(KasaDestinations.ACCOUNTS) {
+                AccountsScreen(contentPadding = padding)
+            }
         }
     }
 }

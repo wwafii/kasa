@@ -11,8 +11,12 @@ object DateTimeUtil {
     val DEFAULT_ZONE: ZoneId = ZoneId.of("Asia/Jakarta")
     private val SHORT_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale("id", "ID"))
 
-    fun monthRange(clock: Clock = Clock.systemUTC(), zone: ZoneId = DEFAULT_ZONE): LongRange {
-        val today = LocalDate.now(clock.withZone(zone))
+    fun monthRange(
+        clock: Clock = Clock.systemUTC(),
+        zone: ZoneId = DEFAULT_ZONE,
+        offsetMonths: Int = 0
+    ): LongRange {
+        val today = LocalDate.now(clock.withZone(zone)).plusMonths(offsetMonths.toLong())
         val from = today.withDayOfMonth(1).atStartOfDay(zone).toInstant().toEpochMilli()
         val to = today.plusMonths(1).withDayOfMonth(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1L
         return from..to

@@ -1,0 +1,170 @@
+package dev.wafiul.kasa.ui.transactions
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.wafiul.kasa.data.local.entity.AccountEntity
+import dev.wafiul.kasa.data.local.entity.CategoryEntity
+import dev.wafiul.kasa.data.local.entity.TransactionEntity
+import dev.wafiul.kasa.domain.model.Direction
+import dev.wafiul.kasa.domain.model.TransactionStatus
+import dev.wafiul.kasa.domain.model.TransactionType
+import dev.wafiul.kasa.domain.policy.TransactionValidator
+import dev.wafiul.kasa.domain.repository.AccountRepository
+import dev.wafiul.kasa.domain.repository.CategoryRepository
+import dev.wafiul.kasa.domain.repository.TransactionRepository
+import dev.wafiul.kasa.util.DateTimeUtil
+import java.time.Clock
+import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+data class ManualTransactionInput(
+    val type: TransactionType = TransactionType.EXPENSE,
+    val amount: Long = 0L,
+    val feeAmount: Long = 0L,
+    val accountId: Long? = null,
+    val targetAccountId: Long? = null,
+    val categoryId: Long? = null,
+    val counterparty: String? = null,
+    val note: String? = null
+)
+
+data class TransactionsUiState(
+    val transactions: List<TransactionEntity> = emptyList(),
+    val accounts: List<AccountEntity> = emptyList(),
+    val categories: List<CategoryEntity> = emptyList(),
+    val typeFilter: TransactionType? = null,
+    val accountFilter: Long? = null,
+    val query: String = "",
+    val monthOffset: Int = 0
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class TransactionsViewModel @Inject constructor(
+    private val transactionRepository: TransactionRepository,
+    accountRepository: AccountRepository,
+    categoryRepository: CategoryRepository,
+    private val clock: Clock
+) : ViewModel() {
+
+    private val typeFilter = MutableStateFlow<TransactionType?>(null)
+    private val accountFilter = MutableStateFlow<Long?>(null)
+    private val query = MutableStateFlow<String?>(null)
+    private val monthOffset = MutableStateFlow(0)
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+
+    private val criteria: StateFlow<FilterCriteria> = combine(
+        typeFilter,
+        accountFilter,
+        query,
+        monthOffset
+    ) { type, account, q, offset ->
+        FilterCriteria(type, account, q?.trim()?.takeIf { it.isNotEmpty() }, offset)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FilterCriteria(null, null, null, 0))
+
+    private val rows = criteria.flatMapLatest { filter ->
+        val range = DateTimeUtil.monthRange(clock, offsetMonths = filter.monthOffset)
+        transactionRepository.observeFiltered(
+            type = filter.type,
+            status = null,
+            accountId = filter.account,
+            q = filter.query,
+            from = range.first,
+            to = range.last
+        )
+    }
+
+    val uiState: StateFlow<TransactionsUiState> = combine(
+        rows,
+        combine(accountRepository.observeAll(), categoryRepository.observeActive()) { accounts, categories ->
+            accounts to categories
+        },
+        criteria
+    ) { transactions, (accounts, categories), filter ->
+        TransactionsUiState(
+            transactions = transactions,
+            accounts = accounts,
+            categories = categories,
+            typeFilter = filter.type,
+            accountFilter = filter.account,
+            query = query.value.orEmpty(),
+            monthOffset = filter.monthOffset
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TransactionsUiState())
+
+    fun setTypeFilter(type: TransactionType?) {
+        typeFilter.value = type
+    }
+
+    fun setAccountFilter(accountId: Long?) {
+        accountFilter.value = accountId
+    }
+
+    fun setQuery(value: String) {
+        query.value = value
+    }
+
+    fun shiftMonth(offset: Int) {
+        monthOffset.value = offset
+    }
+
+    fun clearError() {
+        _error.value = null
+    }
+
+    fun addManual(input: ManualTransactionInput): Boolean {
+        val now = clock.millis()
+        val transaction = TransactionEntity(
+            type = input.type,
+            status = TransactionStatus.CONFIRMED,
+            direction = TransactionValidator.expectedDirectionFor(input.type, isSettlement = false),
+            amount = input.amount,
+            feeAmount = if (input.type == TransactionType.TRANSFER) input.feeAmount else 0L,
+            occurredAt = now,
+            createdAt = now,
+            updatedAt = now,
+            accountId = input.accountId,
+            targetAccountId = input.targetAccountId.takeIf { input.type == TransactionType.TRANSFER },
+            categoryId = input.categoryId,
+            counterparty = input.counterparty?.trim()?.takeIf { it.isNotEmpty() },
+            note = input.note?.trim()?.takeIf { it.isNotEmpty() }
+        )
+        val errors = TransactionValidator.validate(transaction)
+        if (errors.isNotEmpty()) {
+            _error.value = when (errors.first()) {
+                TransactionValidator.AMOUNT_MUST_BE_POSITIVE -> "Nominal harus lebih dari 0"
+                TransactionValidator.ACCOUNT_REQUIRED_FOR_CONFIRMED -> "Pilih akun"
+                TransactionValidator.TRANSFER_TARGET_REQUIRED -> "Pilih akun tujuan"
+                TransactionValidator.TRANSFER_TARGET_MUST_DIFFER -> "Akun tujuan harus berbeda"
+                else -> "Data transaksi tidak valid"
+            }
+            return false
+        }
+        viewModelScope.launch {
+            try {
+                transactionRepository.insertManual(transaction)
+                _error.value = null
+            } catch (e: IllegalArgumentException) {
+                _error.value = e.message ?: "Data transaksi tidak valid"
+            }
+        }
+        return true
+    }
+
+    private data class FilterCriteria(
+        val type: TransactionType?,
+        val account: Long?,
+        val query: String?,
+        val monthOffset: Int
+    )
+}

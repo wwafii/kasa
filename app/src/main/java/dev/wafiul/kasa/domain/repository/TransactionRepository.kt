@@ -32,4 +32,6 @@ interface TransactionRepository {
     suspend fun triage(transactionId: Long, action: TriageAction, saveRule: Boolean): TriageOutcome
 
     suspend fun ignorePending(transactionId: Long, now: Long): Boolean
+
+    suspend fun insertManual(transaction: TransactionEntity): Long
 }

@@ -4,6 +4,7 @@ import dev.wafiul.kasa.data.local.dao.CashflowSummary
 import dev.wafiul.kasa.data.local.entity.AccountEntity
 import dev.wafiul.kasa.data.local.entity.CategoryEntity
 import dev.wafiul.kasa.data.local.entity.TransactionEntity
+import dev.wafiul.kasa.domain.model.AccountBalance
 import dev.wafiul.kasa.domain.model.PendingTriageItem
 import dev.wafiul.kasa.domain.model.TriageOutcome
 import dev.wafiul.kasa.domain.model.TransactionStatus
@@ -15,6 +16,7 @@ import dev.wafiul.kasa.domain.repository.SettingsRepository
 import dev.wafiul.kasa.domain.repository.TransactionRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.asStateFlow
 
 class FakeTransactionRepository(
@@ -50,12 +52,25 @@ class FakeTransactionRepository(
         triageRepository?.triage(transactionId, action, saveRule) ?: TriageOutcome.NotFound
 
     override suspend fun ignorePending(transactionId: Long, now: Long): Boolean = onIgnore(transactionId, now)
+
+    override suspend fun insertManual(transaction: TransactionEntity): Long {
+        transactions.value = transactions.value + transaction.copy(id = (transactions.value.maxOfOrNull { it.id } ?: 0L) + 1L)
+        return transactions.value.last().id
+    }
 }
 
 class FakeAccountRepository : AccountRepository {
     val accounts = MutableStateFlow<List<AccountEntity>>(emptyList())
     override fun observeAll(): Flow<List<AccountEntity>> = accounts.asStateFlow()
-    override suspend fun save(account: AccountEntity): Long = 1L
+    override fun observeBalances(): Flow<List<AccountBalance>> =
+        accounts.map { list -> list.map { AccountBalance(it, it.initialBalance) } }
+    override suspend fun save(account: AccountEntity): Long {
+        val existing = accounts.value.toMutableList()
+        val index = existing.indexOfFirst { it.id == account.id }
+        if (index >= 0) existing[index] = account else existing += account.copy(id = (existing.maxOfOrNull { it.id } ?: 0L) + 1L)
+        accounts.value = existing
+        return if (index >= 0) account.id else existing.last().id
+    }
 }
 
 class FakeCategoryRepository : CategoryRepository {
