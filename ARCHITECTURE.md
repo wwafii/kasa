@@ -3,7 +3,7 @@
 **Auto-Expense & Cashflow Tracker** untuk Android Native — offline-first, privacy-first, deterministik.
 Menangkap notifikasi m-banking / e-wallet Indonesia secara otomatis lewat `NotificationListenerService`, lalu mengekstrak dan mengklasifikasikannya tanpa AI, LLM, cloud, atau OCR.
 
-> Status: **Tahap 1, 2 & 3 selesai dan terverifikasi** (fondasi Room/Hilt + parser BCA & GoPay + core engine & policy + JUnit, semua test & build hijau). Tahap 4 belum dimulai. Satu-satunya dokumen arsitektur: file ini.
+> Status: **Tahap 1–4 selesai dan terverifikasi** (fondasi Room/Hilt + parser BCA & GoPay + core engine & policy + NotificationListenerService/1-tap triage + JUnit, semua test, build & lint hijau). Tahap 5 belum dimulai. Satu-satunya dokumen arsitektur: file ini.
 
 ---
 
@@ -89,7 +89,10 @@ dev.wafiul.kasa/
 │   └── TransactionProcessor.kt     # Mutex: parse -> dedup -> rule -> persist -> notify
 ├── service/
 │   ├── KasaNotificationListenerService.kt
-│   └── NotificationActionReceiver.kt
+│   ├── NotificationActionReceiver.kt
+│   ├── TriageEntryPoint.kt
+│   ├── TriageNotifier.kt
+│   └── StatusBarNotificationMapper.kt
 ├── worker/                         # WorkManager: raw text purge, health check
 ├── ui/
 │   ├── theme/ navigation/ components/
@@ -470,10 +473,12 @@ TransactionProcessor (engine, serial via Mutex)
        (*OUT: findOpenDebtOrReceivable(DEBT, ...); IN: ... (RECEIVABLE, ...)
          -- keduanya deterministik via counterparty/amount, setGroup("kasa_triage"))
   │
-  ├──> [Tap action] NotificationActionReceiver (goAsync + Hilt EntryPoint)
-  │       - TransactionValidator -> update atomik, cancel notifikasi, opsional "Simpan aturan"
-  │
-  ├──> [Tap body] TriageBottomSheetActivity (transparent Compose)
+   ├──> [Tap action] NotificationActionReceiver (goAsync + Hilt EntryPoint)
+   │       - TriageActionPolicy + TransactionValidator -> confirmPending atomik (+ RuleEntity opsional), cancel notifikasi
+   │       - Smart Swap 2-arah: slot ke-3 [Piutang/Hutang] ↔ [Bayar Hutang/Lunasin Piutang] via selectSmartSwap
+   │       - UserPrefs DataStore: override whitelist package (default = ParserRegistry.supportedPackages)
+   │
+   ├──> [Tap body] TriageBottomSheetActivity (transparent Compose, Tahap 6; content intent ditunda)
   │       - pilih kategori/akun/tautan pelunasan/centang "Simpan sbg aturan otomatis"
   │
   ├──> [WorkManager] purge rawNotificationText berkala (C2) + health-check (B2)
@@ -542,7 +547,7 @@ TransactionProcessor (engine, serial via Mutex)
 - [x] Tahap 1: Setup Gradle, Hilt, Room + entities/DAO + TypeConverter + `exportSchema = true` (terverifikasi: `./gradlew assembleDebug` & `./gradlew test` hijau, `1.json` ter-generate)
 - [x] Tahap 2: ParserRegistry (multi-package + Hilt multibinding) + BcaParser & GopayParser + 26 JUnit fixtures (terverifikasi `./gradlew test` & `assembleDebug` hijau)
 - [x] Tahap 3: `DedupEngine`, `RuleEngine`, `TransactionProcessor`, `EngineStore`/`RoomEngineStore`, `domain/policy` (`TransactionValidator`, `SplitValidator`, `SettlementCalculator`), `util/Hashing`, `di/EngineModule`, query DAO pendukung + 61 unit test & instrumented DAO test (terverifikasi `./gradlew test assembleDebug` & `compileDebugAndroidTestKotlin` hijau; `1.json` tidak berubah)
-- [ ] Tahap 4: NotificationListenerService + NotificationActionReceiver + triage notifikasi
+- [x] Tahap 4: `UserPrefs` DataStore, `NotificationMonitorPolicy`, `KasaNotificationListenerService` (B1/B2), `StatusBarNotificationMapper`, `TriageNotifier` (C1), `NotificationActionReceiver` + Hilt `TriageEntryPoint`, `TriageActionPolicy`/`TriageRepository`/`RoomTriageStore`, `TransactionDao.confirmPending` atomik + 28 unit test & instrumented DAO test (terverifikasi `./gradlew test assembleDebug compileDebugAndroidTestKotlin lint` hijau, 110 unit test/variant; `1.json` tidak berubah)
 - [ ] Tahap 5: Repository + Compose UI (Dashboard, Inbox, Transaksi, Akun, Hutang/Piutang, Settings, Onboarding)
 - [ ] Tahap 6: TriageBottomSheetActivity, Split, Manual Input/Edit
 - [ ] Tahap 7: Export/Import JSON & CSV via SAF, Health Check OEM, WorkManager purge
@@ -558,7 +563,7 @@ MVP realistis ~4–8 minggu untuk 1 developer. Risiko utama: variasi format noti
 - `./gradlew lint` / `./gradlew ktlintCheck` (jika ditambahkan)
 - `./gradlew assembleDebug` + uji manual di perangkat dengan notifikasi asli (anonim)
 - Catatan environment: Gradle 8.9 (wrapper `./gradlew`) dan Android SDK (`platforms;android-35`, `build-tools;35.0.0`, `platform-tools`) terpasang di `~/tools/` (`sdk.dir` di `local.properties`, `ANDROID_HOME` di shell rc).
-- Sudah diverifikasi: `./gradlew test assembleDebug -Dorg.gradle.jvmargs=-Xmx2g --no-daemon` (sukses; 82 unit test per variant, 0 gagal; `app-debug.apk` terbentuk), `./gradlew compileDebugAndroidTestKotlin` (sukses), dan `app/schemas/dev.wafiul.kasa.data.local.db.KasaDatabase/1.json` tidak berubah sejak Tahap 1. `KasaDatabaseTest` & `TransactionEngineDaoTest` adalah instrumented test → jalankan via `./gradlew connectedAndroidTest` dengan emulator/perangkat.
+- Sudah diverifikasi: `./gradlew test assembleDebug compileDebugAndroidTestKotlin lint -Dorg.gradle.jvmargs=-Xmx2g --no-daemon` (sukses; 110 unit test per variant, 0 gagal, 0 error lint; `app-debug.apk` terbentuk), dan `app/schemas/dev.wafiul.kasa.data.local.db.KasaDatabase/1.json` tidak berubah sejak Tahap 1. `KasaDatabaseTest` & `TransactionEngineDaoTest` adalah instrumented test → jalankan via `./gradlew connectedAndroidTest` dengan emulator/perangkat.
 
 ---
 
@@ -566,24 +571,24 @@ MVP realistis ~4–8 minggu untuk 1 developer. Risiko utama: variasi format noti
 
 ### A. Database & Skema Room SQLite
 
-- [ ] **A1. Index `dedupHash` salah kolom** — Query `countDedup` memfilter `dedupHash + createdAt`, tapi index-nya `Index("dedupHash", "occurredAt")`. **Fix:** `Index("dedupHash", "createdAt")` → sudah diterapkan di §4.
-- [ ] **A2. Unique Index pada `sourceNotificationKey`** — Dua notifikasi identik di milidetik sama bisa lolos cek sebelum INSERT (TOCTOU). **Fix:** `Index(value = ["sourceNotificationKey"], unique = true)`; beberapa `NULL` tidak bentrok di SQLite; `@Insert(OnConflictStrategy.IGNORE)` mengembalikan `-1L` = duplikat → sudah diterapkan di §4.
-- [ ] **A3. Self-referencing FK pada `parentTransactionId` & `linkedTransactionId`** — Risiko orphan record. **Fix:** FK eksplisit ke `TransactionEntity` dengan `onDelete = RESTRICT` + aturan Repository (jangan hard-delete parent yang masih punya child/pelunasan) → sudah diterapkan di §4.
-- [ ] **A4. Celah FK di `RuleEntity`** — `assignCategoryId`, `assignAccountId`, `assignTargetAccountId` memakai `ForeignKey ... onDelete = SET_NULL` + `Index` masing-masing. Pengecualian disengaja: `markAsSettlementOf` **tanpa FK** (hanya `Index`) untuk memutus circular FK `transactions.ruleId ↔ rules.markAsSettlementOf`; konsistensinya dijaga di Repository — sudah diterapkan di §4.
-- [ ] **A5. Validasi `accountId` saat `PENDING → CONFIRMED`** — Tanpa `accountId`, nominal hilang dari saldo. **Fix:** wajib `accountId != null` (+ `targetAccountId != null && != accountId` untuk `TRANSFER`) di `TransactionValidator`, dipanggil di semua jalur transisi.
+- [x] **A1. Index `dedupHash` salah kolom** — Query `countDedup` memfilter `dedupHash + createdAt`, tapi index-nya `Index("dedupHash", "occurredAt")`. **Fix:** `Index("dedupHash", "createdAt")` → sudah diterapkan di §4.
+- [x] **A2. Unique Index pada `sourceNotificationKey`** — Dua notifikasi identik di milidetik sama bisa lolos cek sebelum INSERT (TOCTOU). **Fix:** `Index(value = ["sourceNotificationKey"], unique = true)`; beberapa `NULL` tidak bentrok di SQLite; `@Insert(OnConflictStrategy.IGNORE)` mengembalikan `-1L` = duplikat → sudah diterapkan di §4.
+- [x] **A3. Self-referencing FK pada `parentTransactionId` & `linkedTransactionId`** — Risiko orphan record. **Fix:** FK eksplisit ke `TransactionEntity` dengan `onDelete = RESTRICT` + aturan Repository (jangan hard-delete parent yang masih punya child/pelunasan) → sudah diterapkan di §4.
+- [x] **A4. Celah FK di `RuleEntity`** — `assignCategoryId`, `assignAccountId`, `assignTargetAccountId` memakai `ForeignKey ... onDelete = SET_NULL` + `Index` masing-masing. Pengecualian disengaja: `markAsSettlementOf` **tanpa FK** (hanya `Index`) untuk memutus circular FK `transactions.ruleId ↔ rules.markAsSettlementOf`; konsistensinya dijaga di Repository — sudah diterapkan di §4.
+- [x] **A5. Validasi `accountId` saat `PENDING → CONFIRMED`** — Tanpa `accountId`, nominal hilang dari saldo. **Fix:** wajib `accountId != null` (+ `targetAccountId != null && != accountId` untuk `TRANSFER`) di `TransactionValidator`, dipanggil di semua jalur transisi (`insertAutoTransaction` & `confirmPending`).
 - [ ] **A6. Skema Migrasi Room (`exportSchema`)** — **Fix:** `exportSchema = true`, commit `schemas/`, dilarang `fallbackToDestructiveMigration()` di release, uji dengan `MigrationTestHelper`.
 
 ### B. Concurrency, Parsing & Logika Akuntansi
 
-- [ ] **B1. Race Condition di `NotificationListenerService`** — `onNotificationPosted()` bisa paralel. **Fix:** `Mutex` di `TransactionProcessor`, scope `SupervisorJob() + Dispatchers.IO` di-cancel di `onDestroy()`. `Mutex` + unique index A2 = jaminan penuh (D3).
-- [ ] **B2. Notifikasi Terlewat Saat Service Di-rebind OS** — **Fix:** sweep 1x `activeNotifications` di `onListenerConnected()` (lepati package Kasa sendiri). Batasan platform: hanya notifikasi yang masih tampil yang bisa dipulihkan (D4).
-- [ ] **B3. Multi-Akun dengan `sourcePackage` Sama** — **Fix:** filter `isActive = 1`, disambiguasi `accountHint` (4 digit terakhir); jika tetap ambigu → `accountId = null` saat `PENDING` dan **jangan** auto-`CONFIRMED` (D2).
-- [ ] **B4. Biaya Admin pada `TRANSFER` (DISEPAKATI, D1)** — **Fix:** `feeAmount: Long = 0L` di `ParseResult` & `TransactionEntity`; 1 notifikasi = 1 baris; `observeAccountBalanceDelta` memakai `amount + feeAmount` di sisi keluar; `observeMonthlyCashflow` menjumlahkan `feeAmount` ke `expense` (`SUM(CASE WHEN type='EXPENSE' THEN amount WHEN type='TRANSFER' THEN feeAmount ELSE 0 END)`).
+- [x] **B1. Race Condition di `NotificationListenerService`** — `onNotificationPosted()` bisa paralel. **Fix:** `Mutex` di `TransactionProcessor`, scope `SupervisorJob() + Dispatchers.IO` di-cancel di `onDestroy()`. `Mutex` + unique index A2 = jaminan penuh (D3).
+- [x] **B2. Notifikasi Terlewat Saat Service Di-rebind OS** — **Fix:** sweep 1x `activeNotifications` di `onListenerConnected()` (lepati package Kasa sendiri). Batasan platform: hanya notifikasi yang masih tampil yang bisa dipulihkan (D4).
+- [x] **B3. Multi-Akun dengan `sourcePackage` Sama** — **Fix:** filter `isActive = 1`, disambiguasi `accountHint` (4 digit terakhir); jika tetap ambigu → `accountId = null` saat `PENDING` dan **jangan** auto-`CONFIRMED` (D2).
+- [x] **B4. Biaya Admin pada `TRANSFER` (DISEPAKATI, D1)** — **Fix:** `feeAmount: Long = 0L` di `ParseResult` & `TransactionEntity`; 1 notifikasi = 1 baris; `observeAccountBalanceDelta` memakai `amount + feeAmount` di sisi keluar; `observeMonthlyCashflow` menjumlahkan `feeAmount` ke `expense` (`SUM(CASE WHEN type='EXPENSE' THEN amount WHEN type='TRANSFER' THEN feeAmount ELSE 0 END)`).
 - [ ] **B5. Timezone Batas Bulan** — **Fix:** `from`/`to` dihitung dengan `ZoneId.systemDefault()` / preferensi `Asia/Jakarta` sebelum `toEpochMilli()`.
 
 ### C. Notifikasi Android, Privasi & Release Build
 
-- [ ] **C1. PendingIntent, `requestCode` & Notification Grouping** — **Fix:** `FLAG_IMMUTABLE | FLAG_UPDATE_CURRENT`, `requestCode` unik per `(txId, actionOrdinal)`, `setGroup("kasa_triage")` + group summary.
+- [x] **C1. PendingIntent, `requestCode` & Notification Grouping** — **Fix:** `FLAG_IMMUTABLE | FLAG_UPDATE_CURRENT`, `requestCode` unik per `(txId, actionOrdinal)`, `setGroup("kasa_triage")` + group summary.
 - [ ] **C2. Retensi `rawNotificationText`** — **Fix:** tanpa logging di release + auto-purge berkala / toggle Settings; berlaku juga untuk `unparsed_logs.rawText`.
 - [ ] **C3. Cloud Auto Backup & ProGuard/R8** — **Fix:** `android:allowBackup="false"` + `fullBackupContent="false"` / `dataExtractionRules` (API 31+); `@Keep` + rules R8 untuk model JSON & enum.
 

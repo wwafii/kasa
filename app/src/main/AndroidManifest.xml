@@ -12,6 +12,31 @@
         android:label="Kasa"
         android:resizeableActivity="true"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+
+        <service
+            android:name=".service.KasaNotificationListenerService"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name=".service.NotificationActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="dev.wafiul.kasa.action.TRIAGE_EXPENSE" />
+                <action android:name="dev.wafiul.kasa.action.TRIAGE_INCOME" />
+                <action android:name="dev.wafiul.kasa.action.TRIAGE_TRANSFER" />
+                <action android:name="dev.wafiul.kasa.action.TRIAGE_DEBT" />
+                <action android:name="dev.wafiul.kasa.action.TRIAGE_RECEIVABLE" />
+                <action android:name="dev.wafiul.kasa.action.TRIAGE_SETTLE_DEBT" />
+                <action android:name="dev.wafiul.kasa.action.TRIAGE_SETTLE_RECEIVABLE" />
+            </intent-filter>
+        </receiver>
+
+    </application>
 
 </manifest>

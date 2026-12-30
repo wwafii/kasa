@@ -169,4 +169,82 @@ class TransactionEngineDaoTest {
             db.close()
         }
     }
+
+    @Test
+    fun confirmPending_is_atomic_idempotent_and_caps_settlement() = runBlocking {
+        val db = openDb()
+        try {
+            val accId = insertAccount(db, "BCA", "com.bca")
+            val dao = db.transactionDao()
+            val debtId = dao.insert(
+                tx(TransactionType.DEBT, TransactionStatus.CONFIRMED, Direction.IN, 100_000L, accId, null, createdAt = 10L)
+            )
+            val pendingId = dao.insert(
+                tx(TransactionType.EXPENSE, TransactionStatus.PENDING, Direction.OUT, 40_000L, accId, "p1", createdAt = 20L)
+            )
+
+            val invalid = dao.confirmPending(
+                id = pendingId,
+                type = TransactionType.EXPENSE,
+                direction = Direction.IN,
+                accountId = accId,
+                targetAccountId = null,
+                categoryId = null,
+                feeAmount = 0L,
+                linkedTransactionId = null,
+                now = 30L
+            )
+            assertEquals(CONFIRM_INVALID, invalid)
+
+            val confirmed = dao.confirmPending(
+                id = pendingId,
+                type = TransactionType.DEBT,
+                direction = Direction.OUT,
+                accountId = accId,
+                targetAccountId = null,
+                categoryId = null,
+                feeAmount = 0L,
+                linkedTransactionId = debtId,
+                now = 31L
+            )
+            assertEquals(CONFIRM_SUCCESS, confirmed)
+            assertEquals(TransactionStatus.CONFIRMED, dao.findById(pendingId)!!.status)
+            assertEquals(40_000L, dao.sumConfirmedSettlements(debtId, TransactionType.DEBT))
+            assertFalse(dao.findById(debtId)!!.isSettled)
+
+            val duplicateAttempt = dao.confirmPending(
+                id = pendingId,
+                type = TransactionType.EXPENSE,
+                direction = Direction.OUT,
+                accountId = accId,
+                targetAccountId = null,
+                categoryId = null,
+                feeAmount = 0L,
+                linkedTransactionId = null,
+                now = 32L
+            )
+            assertEquals(CONFIRM_ALREADY_RESOLVED, duplicateAttempt)
+            assertEquals(CONFIRM_NOT_FOUND, dao.confirmPending(999L, TransactionType.EXPENSE, Direction.OUT, accId, null, null, 0L, null, 33L))
+
+            val overpayId = dao.insert(
+                tx(TransactionType.EXPENSE, TransactionStatus.PENDING, Direction.OUT, 60_001L, accId, "p2", createdAt = 34L)
+            )
+            assertEquals(
+                CONFIRM_REJECTED_SETTLEMENT,
+                dao.confirmPending(overpayId, TransactionType.DEBT, Direction.OUT, accId, null, null, 0L, debtId, 35L)
+            )
+            assertEquals(TransactionStatus.PENDING, dao.findById(overpayId)!!.status)
+
+            val finalPayId = dao.insert(
+                tx(TransactionType.EXPENSE, TransactionStatus.PENDING, Direction.OUT, 60_000L, accId, "p3", createdAt = 36L)
+            )
+            assertEquals(
+                CONFIRM_SUCCESS,
+                dao.confirmPending(finalPayId, TransactionType.DEBT, Direction.OUT, accId, null, null, 0L, debtId, 37L)
+            )
+            assertTrue(dao.findById(debtId)!!.isSettled)
+        } finally {
+            db.close()
+        }
+    }
 }

@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
 import dev.wafiul.kasa.data.local.entity.TransactionEntity
+import dev.wafiul.kasa.domain.model.Direction
 import dev.wafiul.kasa.domain.model.TransactionStatus
 import dev.wafiul.kasa.domain.model.TransactionType
 import dev.wafiul.kasa.domain.policy.SettlementCalculator
@@ -15,6 +16,12 @@ import kotlinx.coroutines.flow.Flow
 
 const val ROW_ID_DUPLICATE: Long = -1L
 const val ROW_ID_REJECTED_SETTLEMENT: Long = -2L
+
+const val CONFIRM_SUCCESS: Int = 0
+const val CONFIRM_NOT_FOUND: Int = -1
+const val CONFIRM_ALREADY_RESOLVED: Int = -2
+const val CONFIRM_REJECTED_SETTLEMENT: Int = -3
+const val CONFIRM_INVALID: Int = -4
 
 data class CashflowSummary(val income: Long, val expense: Long)
 
@@ -156,5 +163,54 @@ interface TransactionDao {
             refreshSettlementState(originalId, entity.updatedAt)
         }
         return rowId
+    }
+
+    @Transaction
+    suspend fun confirmPending(
+        id: Long,
+        type: TransactionType,
+        direction: Direction,
+        accountId: Long,
+        targetAccountId: Long?,
+        categoryId: Long?,
+        feeAmount: Long,
+        linkedTransactionId: Long?,
+        now: Long
+    ): Int {
+        val current = findById(id) ?: return CONFIRM_NOT_FOUND
+        if (current.status != TransactionStatus.PENDING) return CONFIRM_ALREADY_RESOLVED
+
+        val updated = current.copy(
+            type = type,
+            status = TransactionStatus.CONFIRMED,
+            direction = direction,
+            accountId = accountId,
+            targetAccountId = targetAccountId,
+            categoryId = categoryId,
+            feeAmount = feeAmount,
+            linkedTransactionId = linkedTransactionId,
+            updatedAt = now
+        )
+        if (!TransactionValidator.isValid(updated)) return CONFIRM_INVALID
+
+        if (linkedTransactionId != null) {
+            val original = findById(linkedTransactionId) ?: return CONFIRM_REJECTED_SETTLEMENT
+            val paid = sumConfirmedSettlements(linkedTransactionId, original.type)
+            val allowed = SettlementCalculator.canApplyPayment(
+                original = original,
+                alreadyPaid = paid,
+                paymentAmount = updated.amount,
+                paymentType = updated.type,
+                paymentDirection = updated.direction,
+                paymentStatus = updated.status
+            )
+            if (!allowed) return CONFIRM_REJECTED_SETTLEMENT
+        }
+
+        update(updated)
+        if (linkedTransactionId != null) {
+            refreshSettlementState(linkedTransactionId, now)
+        }
+        return CONFIRM_SUCCESS
     }
 }
