@@ -11,23 +11,27 @@ class Converters {
     fun fromTransactionType(value: TransactionType?): String? = value?.name
 
     @TypeConverter
-    fun toTransactionType(value: String?): TransactionType? = value?.let(TransactionType::valueOf)
+    fun toTransactionType(value: String?): TransactionType? =
+        value?.let { raw -> TransactionType.entries.firstOrNull { it.name == raw } }
 
     @TypeConverter
     fun fromTransactionStatus(value: TransactionStatus?): String? = value?.name
 
     @TypeConverter
-    fun toTransactionStatus(value: String?): TransactionStatus? = value?.let(TransactionStatus::valueOf)
+    fun toTransactionStatus(value: String?): TransactionStatus? =
+        value?.let { raw -> TransactionStatus.entries.firstOrNull { it.name == raw } }
 
     @TypeConverter
     fun fromDirection(value: Direction?): String? = value?.name
 
     @TypeConverter
-    fun toDirection(value: String?): Direction? = value?.let(Direction::valueOf)
+    fun toDirection(value: String?): Direction? =
+        value?.let { raw -> Direction.entries.firstOrNull { it.name == raw } }
 
     @TypeConverter
     fun fromAccountType(value: AccountType?): String? = value?.name
 
     @TypeConverter
-    fun toAccountType(value: String?): AccountType? = value?.let(AccountType::valueOf)
+    fun toAccountType(value: String?): AccountType? =
+        value?.let { raw -> AccountType.entries.firstOrNull { it.name == raw } }
 }

@@ -8,6 +8,7 @@ import android.os.Looper
 import android.util.Log
 import android.widget.Toast
 import dagger.hilt.android.EntryPointAccessors
+import dev.wafiul.kasa.BuildConfig
 import dev.wafiul.kasa.domain.model.TriageOutcome
 import dev.wafiul.kasa.domain.policy.TriageAction
 import kotlinx.coroutines.CancellationException
@@ -22,7 +23,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val pendingResult = goAsync()
-        val action = intent.action?.let { actionFromIntentAction(context, it) }
+        val action = intent.action?.let(::actionFromIntentAction)
         val transactionId = intent.getLongExtra(EXTRA_TRANSACTION_ID, -1L)
         val saveRule = intent.getBooleanExtra(EXTRA_SAVE_RULE, false)
         if (action == null || transactionId <= 0L) {
@@ -62,13 +63,14 @@ class NotificationActionReceiver : BroadcastReceiver() {
 
     companion object {
         private const val TAG = "KasaTriageAction"
-        const val EXTRA_TRANSACTION_ID = "dev.wafiul.kasa.extra.TRANSACTION_ID"
-        const val EXTRA_SAVE_RULE = "dev.wafiul.kasa.extra.SAVE_RULE"
+        const val EXTRA_TRANSACTION_ID = "${BuildConfig.APPLICATION_ID}.extra.TRANSACTION_ID"
+        const val EXTRA_SAVE_RULE = "${BuildConfig.APPLICATION_ID}.extra.SAVE_RULE"
+        private const val ACTION_PREFIX = "${BuildConfig.APPLICATION_ID}.action."
 
-        fun intentAction(context: Context, action: TriageAction): String =
-            "${context.packageName}.action.TRIAGE_${action.actionId.uppercase(Locale.ROOT)}"
+        fun intentAction(action: TriageAction): String =
+            ACTION_PREFIX + "TRIAGE_${action.actionId.uppercase(Locale.ROOT)}"
 
-        fun actionFromIntentAction(context: Context, value: String): TriageAction? =
-            TriageAction.entries.firstOrNull { intentAction(context, it) == value }
+        fun actionFromIntentAction(value: String): TriageAction? =
+            TriageAction.entries.firstOrNull { intentAction(it) == value }
     }
 }

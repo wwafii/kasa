@@ -11,13 +11,16 @@ interface SettingsRepository {
 
     suspend fun setMonitoredPackagesOverride(packages: Set<String>)
 
+    /** Toggle atomik terhadap state override terbaru (bukan snapshot UI). */
+    suspend fun setPackageEnabled(packageName: String, enabled: Boolean)
+
     suspend fun setRawTextRetentionDays(days: Int)
 
     suspend fun setOnboardingCompleted(completed: Boolean)
 
-    fun isNotificationListenerEnabled(): Boolean
+    suspend fun isNotificationListenerEnabled(): Boolean
 
-    fun isNotificationPermissionGranted(): Boolean
+    suspend fun isNotificationPermissionGranted(): Boolean
 
     fun notificationListenerSettingsIntent(): Intent
 

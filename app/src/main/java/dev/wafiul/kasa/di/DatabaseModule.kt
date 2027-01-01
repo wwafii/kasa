@@ -13,6 +13,7 @@ import dev.wafiul.kasa.data.local.dao.RuleDao
 import dev.wafiul.kasa.data.local.dao.TransactionDao
 import dev.wafiul.kasa.data.local.dao.UnparsedLogDao
 import dev.wafiul.kasa.data.local.db.KasaDatabase
+import dev.wafiul.kasa.data.local.db.MIGRATION_1_2
 import javax.inject.Singleton
 
 @Module
@@ -22,7 +23,9 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun provideKasaDatabase(@ApplicationContext context: Context): KasaDatabase =
-        Room.databaseBuilder(context, KasaDatabase::class.java, "kasa.db").build()
+        Room.databaseBuilder(context, KasaDatabase::class.java, "kasa.db")
+            .addMigrations(MIGRATION_1_2)
+            .build()
 
     @Provides
     fun provideAccountDao(db: KasaDatabase): AccountDao = db.accountDao()

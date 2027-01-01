@@ -46,6 +46,7 @@ import dev.wafiul.kasa.domain.model.TransactionType
 import dev.wafiul.kasa.ui.components.AmountText
 import dev.wafiul.kasa.ui.components.PickerField
 import dev.wafiul.kasa.ui.components.semanticColor
+import dev.wafiul.kasa.ui.components.tabular
 import dev.wafiul.kasa.ui.theme.hairlineColor
 import dev.wafiul.kasa.util.MoneyFormatter
 
@@ -156,7 +157,7 @@ private fun LoanRow(item: LoanItem, onSettle: () -> Unit) {
                     )
                     Text(
                         text = "Awal ${MoneyFormatter.formatRupiah(item.transaction.amount)} · Terbayar ${MoneyFormatter.formatRupiah(item.paid)}",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.tabular(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -206,7 +207,7 @@ private fun SettlementSheet(
             Spacer(Modifier.height(4.dp))
             Text(
                 text = "${item.transaction.counterparty ?: "Tanpa nama"} · Sisa ${MoneyFormatter.formatRupiah(item.remaining)}",
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.tabular(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(16.dp))

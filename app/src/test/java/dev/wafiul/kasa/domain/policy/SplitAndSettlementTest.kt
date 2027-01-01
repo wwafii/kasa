@@ -61,6 +61,16 @@ class SplitAndSettlementTest {
     }
 
     @Test
+    fun `split child sum overflow is rejected without wrapping`() {
+        val bigParent = parent.copy(amount = Long.MAX_VALUE)
+        val children = listOf(
+            c1.copy(amount = Long.MAX_VALUE - 1L),
+            c2.copy(amount = Long.MAX_VALUE - 1L)
+        )
+        assertTrue(SplitValidator.SUM_MISMATCH in SplitValidator.validate(bigParent, children))
+    }
+
+    @Test
     fun `expected settlement direction`() {
         assertEquals(Direction.OUT, SettlementCalculator.expectedDirection(TransactionType.DEBT))
         assertEquals(Direction.IN, SettlementCalculator.expectedDirection(TransactionType.RECEIVABLE))

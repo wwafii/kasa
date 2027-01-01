@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Kasa" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowBackground">@color/kasa_surface</item>
+    </style>
+
+    <style name="Theme.Kasa.Transparent" parent="Theme.Kasa">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.32</item>
+        <item name="android:windowAnimationStyle">@style/Animation.Kasa.BottomSheet</item>
+    </style>
+
+    <style name="Animation.Kasa.BottomSheet" parent="@android:style/Animation">
+        <item name="android:windowEnterAnimation">@anim/kasa_sheet_enter</item>
+        <item name="android:windowExitAnimation">@anim/kasa_sheet_exit</item>
+    </style>
+</resources>

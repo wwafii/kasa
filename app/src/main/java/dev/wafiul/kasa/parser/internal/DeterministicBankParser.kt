@@ -1,6 +1,7 @@
 package dev.wafiul.kasa.parser.internal
 
 import dev.wafiul.kasa.domain.model.Direction
+import java.util.Locale
 import dev.wafiul.kasa.parser.model.NotificationPayload
 import dev.wafiul.kasa.parser.model.ParseOutcome
 import dev.wafiul.kasa.parser.model.ParseResult
@@ -50,21 +51,26 @@ internal class DeterministicBankParser(
 
     private fun extractAmount(text: String): Long? {
         val feeValueSpans = FEE_REGEX.findAll(text).map { it.range }.toList()
-        return CURRENCY_AMOUNT_REGEX.findAll(text).firstNotNullOfOrNull { match ->
+        val candidates = CURRENCY_AMOUNT_REGEX.findAll(text).mapNotNull { match ->
             val valueSpan = match.groups[1]!!.range
             val overlapsFee = feeValueSpans.any { feeSpan ->
                 valueSpan.first <= feeSpan.last && valueSpan.last >= feeSpan.first
             }
             val prefixWindow = text.substring(maxOf(0, match.range.first - 40), match.range.first)
                 .substringAfterLast('\n')
-            val isBalanceLabel = BALANCE_BEFORE_AMOUNT_REGEX.containsMatchIn(prefixWindow)
-            if (overlapsFee || isBalanceLabel) {
-                null
-            } else {
-                parseRupiahToLong(match.groupValues[1])
+            if (overlapsFee || BALANCE_BEFORE_AMOUNT_REGEX.containsMatchIn(prefixWindow)) {
+                return@mapNotNull null
             }
-        }
+            val value = parseRupiahToLong(match.groupValues[1]) ?: return@mapNotNull null
+            val hasExplicitCue = TRANSACTION_AMOUNT_CUE_REGEX.containsMatchIn(prefixWindow)
+            Candidate(value, hasExplicitCue)
+        }.toList()
+        // Prioritaskan nominal dengan penanda eksplisit ("sebesar", "senilai", ...),
+        // lalu jatuhkan ke nominal pertama yang bukan biaya/saldo.
+        return candidates.firstOrNull { it.hasExplicitCue }?.value ?: candidates.firstOrNull()?.value
     }
+
+    private data class Candidate(val value: Long, val hasExplicitCue: Boolean)
 
     private fun extractFee(text: String): Long {
         return FEE_REGEX.find(text)?.groupValues?.get(1)?.let { parseRupiahToLong(it) } ?: 0L
@@ -119,7 +125,7 @@ internal class DeterministicBankParser(
     private fun specificTopUpDirection(text: String): Direction? {
         val match = TOP_UP_REGEX.find(text) ?: return null
         val prefix = text.substring(maxOf(0, match.range.first - 30), match.range.first)
-        if (Regex("""(?i)biaya\s+$""").containsMatchIn(prefix)) return null
+        if (BIAYA_BEFORE_TOP_UP_REGEX.containsMatchIn(prefix)) return null
         return profile.topUpDirection
     }
 
@@ -180,7 +186,7 @@ internal class DeterministicBankParser(
         if (candidate.length !in 2..60) return false
         if (!candidate.any { it.isLetter() }) return false
         if (CURRENCY_AMOUNT_REGEX.containsMatchIn(candidate)) return false
-        val lower = candidate.lowercase()
+        val lower = candidate.lowercase(Locale.ROOT)
         if (COUNTERPARTY_BLOCKLIST_PREFIXES.any { lower.startsWith(it) }) return false
         return true
     }
@@ -216,6 +222,10 @@ internal class DeterministicBankParser(
         )
 
         val TOP_UP_REGEX = Regex("""(?i)\b(top[\s-]?up|isi\s+saldo)\b""")
+        val BIAYA_BEFORE_TOP_UP_REGEX = Regex("""(?i)biaya\s+$""")
+        val TRANSACTION_AMOUNT_CUE_REGEX = Regex(
+            """(?i)(?:sebesar|senilai|sejumlah|nominal|jumlah\s+(?:transfer|top[\s-]?up|pembayaran)|uang\s+|dana\s+)\s*$"""
+        )
 
         val SHARED_SPECIFIC_DEBIT = listOf(
             Regex("""(?i)\b(transfer|trf)\s+(?:uang\s+|dana\s+)?(?:ke|kepada)\b"""),

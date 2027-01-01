@@ -42,4 +42,12 @@ class ConvertersTest {
         }
         assertNull(converters.toAccountType(null))
     }
+
+    @Test
+    fun unknown_enum_values_return_null_instead_of_throwing() {
+        assertNull(converters.toTransactionType("UNKNOWN"))
+        assertNull(converters.toTransactionStatus("UNKNOWN"))
+        assertNull(converters.toDirection("UNKNOWN"))
+        assertNull(converters.toAccountType("UNKNOWN"))
+    }
 }

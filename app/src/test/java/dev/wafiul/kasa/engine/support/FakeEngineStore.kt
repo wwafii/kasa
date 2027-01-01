@@ -68,6 +68,10 @@ class FakeEngineStore : EngineStore {
 
     override suspend fun insertUnparsedLog(entity: UnparsedLogEntity): Long {
         unparsedInsertCount++
+        val key = entity.sourceNotificationKey
+        if (key != null && unparsedLogs.any { it.sourceNotificationKey == key }) {
+            return ROW_ID_DUPLICATE
+        }
         val id = nextLogId++
         unparsedLogs.add(entity.copy(id = id))
         return id

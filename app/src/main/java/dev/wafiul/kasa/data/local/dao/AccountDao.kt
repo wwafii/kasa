@@ -15,7 +15,7 @@ interface AccountDao {
     suspend fun insert(entity: AccountEntity): Long
 
     @Update
-    suspend fun update(entity: AccountEntity)
+    suspend fun update(entity: AccountEntity): Int
 
     @Query("SELECT * FROM accounts ORDER BY isActive DESC, name ASC")
     fun observeAll(): Flow<List<AccountEntity>>

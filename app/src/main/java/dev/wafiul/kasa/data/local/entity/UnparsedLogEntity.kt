@@ -6,7 +6,11 @@ import androidx.room.PrimaryKey
 
 @Entity(
     tableName = "unparsed_logs",
-    indices = [Index("sourcePackage", "postedAt")]
+    indices = [
+        Index("sourcePackage", "postedAt"),
+        Index("postedAt"),
+        Index(value = ["sourceNotificationKey"], unique = true)
+    ]
 )
 data class UnparsedLogEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Kasa</string>
+    <string name="notification_channel_triage">Perlu Dirapikan</string>
+    <string name="notification_channel_triage_description">Konfirmasi klasifikasi transaksi otomatis</string>
+    <plurals name="notification_group_summary">
+        <item quantity="other">%d transaksi perlu dirapikan</item>
+    </plurals>
+    <string name="notification_title_triage">Perlu dirapikan</string>
+    <string name="triage_save_rule">Simpan pilihan ini sebagai aturan otomatis</string>
+    <string name="triage_dismiss">Tutup</string>
+    <string name="triage_already_resolved">Transaksi ini sudah dirapikan</string>
+    <string name="triage_rejected">Klasifikasi ditolak: %1$s</string>
+    <string name="triage_failed">Gagal menyimpan klasifikasi, coba lagi dari Inbox</string>
+    <string name="split_title">Pecah transaksi</string>
+    <string name="split_remaining">Sisa: %1$s</string>
+    <string name="split_add_part">Tambah bagian</string>
+    <string name="split_invalid_sum">Jumlah bagian harus sama dengan nominal transaksi</string>
+    <string name="split_done">Transaksi berhasil dipecah</string>
+    <string name="backup_export_json">Ekspor cadangan JSON</string>
+    <string name="backup_export_csv">Ekspor transaksi CSV</string>
+    <string name="backup_import_json">Impor cadangan JSON</string>
+    <string name="backup_import_confirm">Impor akan mengganti seluruh data lokal di perangkat ini. Lanjutkan?</string>
+    <string name="backup_import_success">Cadangan berhasil dipulihkan</string>
+    <string name="backup_export_success">Berkas berhasil disimpan</string>
+    <string name="backup_failed">Gagal memproses berkas: %1$s</string>
+    <string name="health_check_title">Kesehatan otomatisasi</string>
+    <string name="health_check_note">Kasa hanya membaca notifikasi yang masih tampil di status bar saat layanan tersambung. Beberapa OEM membatasi layanan latar belakang secara agresif.</string>
+    <string name="health_check_battery">Optimasi baterai</string>
+    <string name="health_check_last_checked">Pemeriksaan terakhir: %1$s</string>
+</resources>

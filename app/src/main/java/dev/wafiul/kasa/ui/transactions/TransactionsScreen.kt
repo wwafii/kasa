@@ -35,6 +35,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.wafiul.kasa.data.local.entity.TransactionEntity
 import dev.wafiul.kasa.domain.model.TransactionStatus
 import dev.wafiul.kasa.domain.model.TransactionType
 import dev.wafiul.kasa.ui.components.AmountText
@@ -72,11 +74,18 @@ fun TransactionsScreen(
     val error by viewModel.error.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var showForm by remember { mutableStateOf(false) }
+    var splitting by remember { mutableStateOf<TransactionEntity?>(null) }
 
     LaunchedEffect(error) {
         if (error != null) {
             snackbarHostState.showSnackbar(error.orEmpty())
             viewModel.clearError()
+        }
+    }
+    LaunchedEffect(viewModel.splitCompleted) {
+        viewModel.splitCompleted.collect {
+            splitting = null
+            snackbarHostState.showSnackbar("Transaksi berhasil dipecah")
         }
     }
 
@@ -189,11 +198,21 @@ fun TransactionsScreen(
                                 )
                             },
                             trailingContent = {
-                                AmountText(
-                                    amount = tx.amount,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = semanticColor(tx.type, tx.status)
-                                )
+                                Column(horizontalAlignment = Alignment.End) {
+                                    AmountText(
+                                        amount = tx.amount,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = semanticColor(tx.type, tx.status)
+                                    )
+                                    if (tx.status == TransactionStatus.CONFIRMED &&
+                                        !tx.isSplitParent && tx.parentTransactionId == null &&
+                                        tx.linkedTransactionId == null
+                                    ) {
+                                        TextButton(onClick = { splitting = tx }) {
+                                            Text("Pecah", style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                }
                             }
                         )
                         HorizontalDivider(color = hairlineColor(), modifier = Modifier.padding(horizontal = 20.dp))
@@ -214,6 +233,19 @@ fun TransactionsScreen(
                     onSave = { input ->
                         if (viewModel.addManual(input)) showForm = false
                     }
+                )
+            }
+        }
+
+        splitting?.let { target ->
+            ModalBottomSheet(
+                onDismissRequest = { splitting = null },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ) {
+                SplitTransactionSheet(
+                    transaction = target,
+                    onDismiss = { splitting = null },
+                    onConfirm = viewModel::splitTransaction
                 )
             }
         }

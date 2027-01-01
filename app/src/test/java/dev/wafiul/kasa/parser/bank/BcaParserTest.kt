@@ -43,6 +43,22 @@ class BcaParserTest {
     }
 
     @Test
+    fun `explicit transfer cue wins over preceding balance amount`() {
+        val outcome = parser.parse(
+            NotificationPayload(
+                sourcePackage = "com.bca",
+                notificationKey = "k2",
+                postedAt = 2L,
+                text = "Saldo Rp 9.000.000. Transfer ke Budi sebesar Rp 75.000 berhasil"
+            )
+        )
+        assertTrue(outcome is ParseOutcome.Success)
+        val data = (outcome as ParseOutcome.Success).data
+        assertEquals(75_000L, data.amount)
+        assertEquals("Budi", data.counterparty)
+    }
+
+    @Test
     fun `zero nominal is rejected as amount_not_found`() {
         val outcome = parser.parse(
             NotificationPayload("com.bca", null, 1L, text = "Transfer ke Budi sebesar Rp 0 gagal")

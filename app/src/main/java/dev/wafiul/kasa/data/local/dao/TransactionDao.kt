@@ -1,6 +1,8 @@
 package dev.wafiul.kasa.data.local.dao
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
+import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -10,7 +12,9 @@ import dev.wafiul.kasa.data.local.entity.TransactionEntity
 import dev.wafiul.kasa.domain.model.Direction
 import dev.wafiul.kasa.domain.model.TransactionStatus
 import dev.wafiul.kasa.domain.model.TransactionType
+import dev.wafiul.kasa.domain.policy.SplitPlanner
 import dev.wafiul.kasa.domain.policy.SettlementCalculator
+import dev.wafiul.kasa.domain.policy.SplitChildInput
 import dev.wafiul.kasa.domain.policy.TransactionValidator
 import kotlinx.coroutines.flow.Flow
 
@@ -23,7 +27,27 @@ const val CONFIRM_ALREADY_RESOLVED: Int = -2
 const val CONFIRM_REJECTED_SETTLEMENT: Int = -3
 const val CONFIRM_INVALID: Int = -4
 
+const val SPLIT_SUCCESS: Int = 0
+const val SPLIT_NOT_FOUND: Int = -1
+const val SPLIT_NOT_ELIGIBLE: Int = -2
+const val SPLIT_INVALID: Int = -3
+
 data class CashflowSummary(val income: Long, val expense: Long)
+
+data class AccountDelta(
+    @ColumnInfo(name = "accountId") val accountId: Long,
+    @ColumnInfo(name = "delta") val delta: Long
+)
+
+data class SettlementTotal(
+    @ColumnInfo(name = "linkedTransactionId") val linkedTransactionId: Long,
+    @ColumnInfo(name = "paid") val paid: Long
+)
+
+data class LoanWithPaid(
+    @Embedded val transaction: TransactionEntity,
+    @ColumnInfo(name = "paid") val paid: Long
+)
 
 @Dao
 interface TransactionDao {
@@ -37,17 +61,20 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun findById(id: Long): TransactionEntity?
 
-    @Query("SELECT * FROM transactions WHERE status = 'PENDING' AND isSplitParent = 0 ORDER BY occurredAt DESC")
+    @Query("SELECT * FROM transactions WHERE status = 'PENDING' AND isSplitParent = 0 ORDER BY occurredAt DESC, id DESC")
     fun observePending(): Flow<List<TransactionEntity>>
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE status = 'PENDING' AND isSplitParent = 0")
+    fun observePendingCount(): Flow<Int>
 
     @Query("""SELECT * FROM transactions
         WHERE isSplitParent = 0
           AND (:type IS NULL OR type = :type)
           AND (:status IS NULL OR status = :status)
           AND (:accountId IS NULL OR accountId = :accountId OR targetAccountId = :accountId)
-          AND (:q IS NULL OR counterparty LIKE '%' || :q || '%' OR note LIKE '%' || :q || '%')
+          AND (:q IS NULL OR counterparty LIKE '%' || :q || '%' ESCAPE '\' OR note LIKE '%' || :q || '%' ESCAPE '\')
           AND occurredAt BETWEEN :from AND :to
-        ORDER BY occurredAt DESC""")
+        ORDER BY occurredAt DESC, id DESC""")
     fun observeFiltered(
         type: TransactionType?,
         status: TransactionStatus?,
@@ -81,23 +108,30 @@ interface TransactionDao {
           AND occurredAt BETWEEN :from AND :to""")
     fun observeMonthlyCashflow(from: Long, to: Long): Flow<CashflowSummary>
 
-    @Query("""SELECT
-        COALESCE(SUM(CASE
-            WHEN type = 'INCOME' THEN amount
-            WHEN type = 'DEBT' AND direction = 'IN' THEN amount
-            WHEN type = 'RECEIVABLE' AND direction = 'IN' THEN amount
-            WHEN type = 'TRANSFER' AND targetAccountId = :accountId THEN amount
-            ELSE 0 END), 0) -
-        COALESCE(SUM(CASE
-            WHEN type = 'EXPENSE' THEN amount
-            WHEN type = 'DEBT' AND direction = 'OUT' THEN amount
-            WHEN type = 'RECEIVABLE' AND direction = 'OUT' THEN amount
-            WHEN type = 'TRANSFER' AND accountId = :accountId THEN amount + feeAmount
-            ELSE 0 END), 0)
-        FROM transactions
-        WHERE status = 'CONFIRMED' AND isSplitParent = 0
-          AND (accountId = :accountId OR targetAccountId = :accountId)""")
-    fun observeAccountBalanceDelta(accountId: Long): Flow<Long>
+    /** Satu query agregat untuk semua akun: saldo per akun dari semua transaksi. */
+    @Query("""SELECT accountId, SUM(delta) AS delta FROM (
+            SELECT accountId AS accountId,
+                CASE
+                    WHEN type = 'INCOME' OR (type IN ('DEBT', 'RECEIVABLE') AND direction = 'IN') THEN amount
+                    WHEN type = 'EXPENSE' OR (type IN ('DEBT', 'RECEIVABLE') AND direction = 'OUT') THEN -amount
+                    WHEN type = 'TRANSFER' THEN -(amount + feeAmount)
+                    ELSE 0 END AS delta
+            FROM transactions
+            WHERE status = 'CONFIRMED' AND isSplitParent = 0 AND accountId IS NOT NULL
+            UNION ALL
+            SELECT targetAccountId AS accountId, amount AS delta
+            FROM transactions
+            WHERE status = 'CONFIRMED' AND isSplitParent = 0
+              AND type = 'TRANSFER' AND targetAccountId IS NOT NULL
+        ) GROUP BY accountId""")
+    fun observeAccountBalanceDeltas(): Flow<List<AccountDelta>>
+
+    /** Satu query agregat untuk total pelunasan semua record hutang/piutang. */
+    @Query("""SELECT linkedTransactionId, SUM(amount) AS paid FROM transactions
+        WHERE linkedTransactionId IS NOT NULL
+          AND status = 'CONFIRMED' AND isSplitParent = 0
+        GROUP BY linkedTransactionId""")
+    fun observeSettlementTotals(): Flow<List<SettlementTotal>>
 
     @Query("""SELECT COALESCE(SUM(amount - (
             SELECT COALESCE(SUM(s.amount), 0) FROM transactions s
@@ -119,6 +153,15 @@ interface TransactionDao {
         counterparty: String?,
         amount: Long?
     ): List<TransactionEntity>
+
+    @Query("""SELECT t.*, COALESCE((SELECT SUM(s.amount) FROM transactions s
+            WHERE s.linkedTransactionId = t.id AND s.status = 'CONFIRMED'
+              AND s.isSplitParent = 0 AND s.type = t.type), 0) AS paid
+        FROM transactions t
+        WHERE t.type = :type AND t.status = 'CONFIRMED' AND t.isSettled = 0
+          AND t.isSplitParent = 0 AND t.linkedTransactionId IS NULL
+        ORDER BY t.occurredAt DESC, t.id DESC""")
+    suspend fun findOpenDebtOrReceivableWithPaid(type: TransactionType): List<LoanWithPaid>
 
     @Query("""SELECT * FROM transactions
         WHERE type = :type AND status = 'CONFIRMED' AND isSettled = 0
@@ -223,5 +266,26 @@ interface TransactionDao {
             refreshSettlementState(linkedTransactionId, now)
         }
         return CONFIRM_SUCCESS
+    }
+
+    /** Atomik: mengubah baris lama jadi wadah split lalu memasukkan semua child leaf. */
+    @Transaction
+    suspend fun splitTransaction(parentId: Long, inputs: List<SplitChildInput>, now: Long): Int {
+        val current = findById(parentId) ?: return SPLIT_NOT_FOUND
+        if (current.status != TransactionStatus.CONFIRMED ||
+            current.isSplitParent ||
+            current.parentTransactionId != null ||
+            current.linkedTransactionId != null
+        ) {
+            return SPLIT_NOT_ELIGIBLE
+        }
+        val plan = try {
+            SplitPlanner.build(current, inputs, now)
+        } catch (e: IllegalArgumentException) {
+            return SPLIT_INVALID
+        }
+        update(plan.container)
+        plan.children.forEach { insert(it) }
+        return SPLIT_SUCCESS
     }
 }

@@ -54,6 +54,23 @@ class AccountsViewModelTest {
     }
 
     @Test
+    fun save_emits_result_only_after_persistence_and_reports_missing_account() = runTest {
+        val repo = FakeAccountRepository()
+        val viewModel = AccountsViewModel(repo, FakeSettingsRepository(), clock)
+        val results = mutableListOf<Result<Unit>>()
+        val collector = launch(dispatcher) { viewModel.saveResult.collect { results.add(it) } }
+
+        assertTrue(viewModel.save(AccountInput(name = "BCA", initialBalance = 100_000L)))
+        assertTrue(results.single().isSuccess)
+        assertEquals("BCA", repo.accounts.value.single().name)
+
+        assertTrue(viewModel.save(AccountInput(id = 99L, name = "Hilang", initialBalance = 100_000L)))
+        assertTrue(results.last().isFailure)
+        assertEquals("Akun tidak ditemukan", viewModel.error.value)
+        collector.cancel()
+    }
+
+    @Test
     fun balances_observe_accounts_from_repository() = runTest {
         val repo = FakeAccountRepository().apply {
             accounts.value = listOf(testAccount(1L, name = "Dompet"))

@@ -38,6 +38,14 @@ class UserPrefs @Inject constructor(
         }
     }
 
+    /** Read-modify-write atomik di DataStore: aman untuk toggle cepat berurutan. */
+    suspend fun updateMonitoredPackagesOverride(transform: (Set<String>) -> Set<String>) {
+        context.kasaDataStore.edit { prefs ->
+            val current = prefs[MONITORED_PACKAGES_OVERRIDE] ?: emptySet()
+            prefs[MONITORED_PACKAGES_OVERRIDE] = transform(current)
+        }
+    }
+
     suspend fun setRawTextRetentionDays(days: Int) {
         require(days >= 1) { "Retention days must be positive" }
         context.kasaDataStore.edit { prefs ->

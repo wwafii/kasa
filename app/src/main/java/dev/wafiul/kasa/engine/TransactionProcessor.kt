@@ -41,7 +41,7 @@ class TransactionProcessor @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            ProcessResult.Failed(reason = e.javaClass.simpleName.ifBlank { "processing_error" })
+            ProcessResult.Failed(reason = describeException(e))
         }
     }
 
@@ -64,6 +64,9 @@ class TransactionProcessor @Inject constructor(
                 isResolved = false
             )
         )
+        if (logId == ROW_ID_DUPLICATE) {
+            return ProcessResult.Duplicate(REASON_DUPLICATE_UNPARSED_LOG)
+        }
         return ProcessResult.UnparsedLogged(reason = outcome.reason, logId = logId)
     }
 
@@ -179,9 +182,23 @@ class TransactionProcessor @Inject constructor(
     )
 
     companion object {
+        private const val TAG = "KasaProcessor"
+
         const val REASON_UNIQUE_INDEX = "unique_index"
         const val REASON_DUPLICATE_UNPARSED_LOG = "unparsed_duplicate_key"
         const val REASON_INSERT_REJECTED = "insert_rejected"
+
+        /** Hanya nama kelas dan rantai cause: tidak pernah memuat isi notifikasi mentah ke log. */
+        internal fun describeException(e: Throwable): String {
+            val names = mutableListOf<String>()
+            var current: Throwable? = e
+            while (current != null && names.size < 4) {
+                val simple = current.javaClass.simpleName.ifBlank { "Exception" }
+                if (names.lastOrNull() != simple) names += simple
+                current = current.cause
+            }
+            return names.joinToString("/").ifBlank { "processing_error" }
+        }
     }
 }
 

@@ -44,7 +44,7 @@ class RoomTransactionRepositoryTest {
                 )
             )
             val triageRepository = TriageRepository(RoomTriageStore(db), clock)
-            val repo = RoomTransactionRepository(db, triageRepository)
+            val repo = RoomTransactionRepository(db, triageRepository, java.time.Clock.systemUTC())
             val id = repo.insertManual(
                 TransactionEntity(
                     type = TransactionType.EXPENSE,
@@ -100,7 +100,7 @@ class RoomTransactionRepositoryTest {
                 )
             )
             val triageRepository = TriageRepository(RoomTriageStore(db), clock)
-            val repo = RoomTransactionRepository(db, triageRepository)
+            val repo = RoomTransactionRepository(db, triageRepository, java.time.Clock.systemUTC())
 
             val initial: List<LoanItem> = repo.findOpenTargets(TransactionType.DEBT)
             assertEquals(1, initial.size)

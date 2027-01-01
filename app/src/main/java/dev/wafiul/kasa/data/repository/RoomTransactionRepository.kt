@@ -1,30 +1,34 @@
 package dev.wafiul.kasa.data.repository
 
 import dev.wafiul.kasa.data.local.dao.CashflowSummary
+import dev.wafiul.kasa.data.local.dao.SPLIT_INVALID
+import dev.wafiul.kasa.data.local.dao.SPLIT_NOT_ELIGIBLE
+import dev.wafiul.kasa.data.local.dao.SPLIT_NOT_FOUND
+import dev.wafiul.kasa.data.local.dao.SPLIT_SUCCESS
 import dev.wafiul.kasa.data.local.db.KasaDatabase
 import dev.wafiul.kasa.data.local.entity.TransactionEntity
 import dev.wafiul.kasa.domain.model.LoanItem
 import dev.wafiul.kasa.domain.model.PendingTriageItem
+import dev.wafiul.kasa.domain.model.SplitOutcome
 import dev.wafiul.kasa.domain.model.TriageOutcome
 import dev.wafiul.kasa.domain.model.TransactionStatus
 import dev.wafiul.kasa.domain.model.TransactionType
+import dev.wafiul.kasa.domain.policy.SplitChildInput
 import dev.wafiul.kasa.domain.policy.TriageAction
+import java.time.Clock
 import dev.wafiul.kasa.domain.policy.TransactionValidator
 import dev.wafiul.kasa.domain.repository.TransactionRepository
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
-@OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
 class RoomTransactionRepository @Inject constructor(
     private val db: KasaDatabase,
-    private val triageRepository: TriageRepository
+    private val triageRepository: TriageRepository,
+    private val clock: Clock
 ) : TransactionRepository {
 
     override fun observeFiltered(
@@ -34,9 +38,18 @@ class RoomTransactionRepository @Inject constructor(
         q: String?,
         from: Long,
         to: Long
-    ): Flow<List<TransactionEntity>> = db.transactionDao().observeFiltered(type, status, accountId, q, from, to)
+    ): Flow<List<TransactionEntity>> = db.transactionDao().observeFiltered(
+        type = type,
+        status = status,
+        accountId = accountId,
+        q = q?.replace("\\", "\\\\")?.replace("%", "\\%")?.replace("_", "\\_"),
+        from = from,
+        to = to
+    )
 
     override fun observePending(): Flow<List<TransactionEntity>> = db.transactionDao().observePending()
+
+    override fun observePendingCount(): Flow<Int> = db.transactionDao().observePendingCount()
 
     override fun observePendingItems(): Flow<List<PendingTriageItem>> = triageRepository.observePendingItems()
 
@@ -44,7 +57,9 @@ class RoomTransactionRepository @Inject constructor(
         db.transactionDao().observeMonthlyCashflow(from, to)
 
     override fun observeAccountBalanceDelta(accountId: Long): Flow<Long> =
-        db.transactionDao().observeAccountBalanceDelta(accountId)
+        db.transactionDao().observeAccountBalanceDeltas().map { deltas ->
+            deltas.firstOrNull { ad -> ad.accountId == accountId }?.delta ?: 0L
+        }
 
     override fun observeOutstanding(type: TransactionType): Flow<Long> =
         db.transactionDao().observeOutstanding(type)
@@ -74,26 +89,23 @@ class RoomTransactionRepository @Inject constructor(
     }
 
     override suspend fun findOpenTargets(type: TransactionType): List<LoanItem> =
-        db.transactionDao().findOpenDebtOrReceivable(type, null, null).map { tx ->
-            val paid = db.transactionDao().sumConfirmedSettlements(tx.id, tx.type)
-            LoanItem(transaction = tx, paid = paid, remaining = (tx.amount - paid).coerceAtLeast(0L))
+        db.transactionDao().findOpenDebtOrReceivableWithPaid(type).map { row ->
+            LoanItem(
+                transaction = row.transaction,
+                paid = row.paid,
+                remaining = (row.transaction.amount - row.paid).coerceAtLeast(0L)
+            )
         }
 
     override fun observeOpenTargets(type: TransactionType): Flow<List<LoanItem>> =
-        db.transactionDao().observeOpenDebtOrReceivable(type).flatMapLatest { targets ->
-            if (targets.isEmpty()) {
-                flowOf(emptyList())
-            } else {
-                combine(
-                    targets.map { tx ->
-                        db.transactionDao().observeSettlements(tx.id).map { settlements ->
-                            val paid = settlements
-                                .filter { it.status == TransactionStatus.CONFIRMED && !it.isSplitParent && it.type == tx.type }
-                                .sumOf { it.amount }
-                            LoanItem(transaction = tx, paid = paid, remaining = (tx.amount - paid).coerceAtLeast(0L))
-                        }
-                    }
-                ) { items -> items.toList() }
+        combine(
+            db.transactionDao().observeOpenDebtOrReceivable(type),
+            db.transactionDao().observeSettlementTotals()
+        ) { targets, totals ->
+            val paidById = totals.associateBy { it.linkedTransactionId }
+            targets.map { tx ->
+                val paid = paidById[tx.id]?.paid ?: 0L
+                LoanItem(transaction = tx, paid = paid, remaining = (tx.amount - paid).coerceAtLeast(0L))
             }
         }
 
@@ -116,4 +128,13 @@ class RoomTransactionRepository @Inject constructor(
         )
         return db.transactionDao().insertAutoTransaction(settlement) > 0L
     }
+
+    override suspend fun splitTransaction(parentId: Long, inputs: List<SplitChildInput>): SplitOutcome =
+        when (db.transactionDao().splitTransaction(parentId, inputs, clock.millis())) {
+            SPLIT_SUCCESS -> SplitOutcome.Success
+            SPLIT_NOT_FOUND -> SplitOutcome.NotFound
+            SPLIT_NOT_ELIGIBLE -> SplitOutcome.NotEligible
+            SPLIT_INVALID -> SplitOutcome.Invalid
+            else -> SplitOutcome.Invalid
+        }
 }

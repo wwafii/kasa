@@ -15,6 +15,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.wafiul.kasa.R
 import dev.wafiul.kasa.domain.model.TriageNotificationData
 import dev.wafiul.kasa.domain.policy.TriageAction
+import dev.wafiul.kasa.ui.MainActivity
+import dev.wafiul.kasa.ui.navigation.KasaDeepLinks
+import dev.wafiul.kasa.ui.triage.TriageBottomSheetActivity
 import dev.wafiul.kasa.util.MoneyFormatter
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -30,9 +33,10 @@ class TriageNotifier @Inject constructor(
         val summaryText = buildSummaryText(data)
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_kasa)
-            .setContentTitle("Perlu dirapikan")
+            .setContentTitle(context.getString(R.string.notification_title_triage))
             .setContentText(summaryText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(summaryText))
+            .setContentIntent(contentPendingIntent(data.transactionId))
             .setGroup(GROUP_KEY)
             .setGroupSummary(false)
             .setAutoCancel(false)
@@ -71,8 +75,9 @@ class TriageNotifier @Inject constructor(
         }
         val summary = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_kasa)
-            .setContentTitle("Kasa")
-            .setContentText("$activeCount transaksi perlu dirapikan")
+            .setContentTitle(context.getString(R.string.app_name))
+            .setContentText(context.resources.getQuantityString(R.plurals.notification_group_summary, activeCount, activeCount))
+            .setContentIntent(inboxPendingIntent())
             .setGroup(GROUP_KEY)
             .setGroupSummary(true)
             .setAutoCancel(false)
@@ -89,30 +94,59 @@ class TriageNotifier @Inject constructor(
         return "${MoneyFormatter.formatRupiah(data.amount)} · $subject"
     }
 
-    private fun actionPendingIntent(transactionId: Long, triageAction: TriageAction): PendingIntent {
-        val intent = Intent(context, NotificationActionReceiver::class.java).apply {
-            setAction(NotificationActionReceiver.intentAction(context, triageAction))
+    private fun contentPendingIntent(transactionId: Long): PendingIntent {
+        val intent = Intent(context, TriageBottomSheetActivity::class.java).apply {
             setPackage(context.packageName)
-            putExtra(NotificationActionReceiver.EXTRA_TRANSACTION_ID, transactionId)
+            putExtra(TriageBottomSheetActivity.EXTRA_TRANSACTION_ID, transactionId)
         }
-        return PendingIntent.getBroadcast(
+        return PendingIntent.getActivity(
             context,
-            requestCode(transactionId, triageAction),
+            requestCode(transactionId, CONTENT_SLOT),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
 
-    private fun requestCode(transactionId: Long, action: TriageAction): Int =
-        31 * (transactionId xor (transactionId ushr 32)).toInt() + action.ordinal
+    private fun inboxPendingIntent(): PendingIntent {
+        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(KasaDeepLinks.INBOX_URI)).apply {
+            setPackage(context.packageName)
+            setClass(context, MainActivity::class.java)
+        }
+        return PendingIntent.getActivity(
+            context,
+            SUMMARY_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun actionPendingIntent(transactionId: Long, triageAction: TriageAction): PendingIntent {
+        val intent = Intent(context, NotificationActionReceiver::class.java).apply {
+            setAction(NotificationActionReceiver.intentAction(triageAction))
+            setPackage(context.packageName)
+            putExtra(NotificationActionReceiver.EXTRA_TRANSACTION_ID, transactionId)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            requestCode(transactionId, triageAction.ordinal),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    /** 4 bit bawah dipakai slot (aksi 0..6, content 15), sisanya turunan id transaksi. */
+    private fun requestCode(transactionId: Long, slot: Int): Int {
+        val base = ((transactionId xor (transactionId ushr 32)).toInt() and 0x7FFFFFF0)
+        return base or (slot and 0x0F)
+    }
 
     private fun ensureChannel() {
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Perlu Dirapikan",
+            context.getString(R.string.notification_channel_triage),
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "Konfirmasi klasifikasi transaksi otomatis"
+            description = context.getString(R.string.notification_channel_triage_description)
             setShowBadge(true)
             enableVibration(false)
         }
@@ -130,6 +164,8 @@ class TriageNotifier @Inject constructor(
         const val CHANNEL_ID = "kasa_triage"
         const val GROUP_KEY = "kasa_triage"
         private const val SUMMARY_TAG = "kasa_triage_summary"
+        private const val CONTENT_SLOT = 0x0F
+        private const val SUMMARY_REQUEST_CODE = 0x7FFFFFFF
 
         fun tag(transactionId: Long): String = "kasa_triage_$transactionId"
     }

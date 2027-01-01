@@ -22,7 +22,7 @@ import dev.wafiul.kasa.data.local.entity.UnparsedLogEntity
         RuleEntity::class,
         UnparsedLogEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 @TypeConverters(Converters::class)

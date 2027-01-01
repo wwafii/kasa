@@ -4,9 +4,11 @@ import dev.wafiul.kasa.data.local.dao.CashflowSummary
 import dev.wafiul.kasa.data.local.entity.TransactionEntity
 import dev.wafiul.kasa.domain.model.LoanItem
 import dev.wafiul.kasa.domain.model.PendingTriageItem
+import dev.wafiul.kasa.domain.model.SplitOutcome
 import dev.wafiul.kasa.domain.model.TriageOutcome
 import dev.wafiul.kasa.domain.model.TransactionStatus
 import dev.wafiul.kasa.domain.model.TransactionType
+import dev.wafiul.kasa.domain.policy.SplitChildInput
 import dev.wafiul.kasa.domain.policy.TriageAction
 import kotlinx.coroutines.flow.Flow
 
@@ -21,6 +23,8 @@ interface TransactionRepository {
     ): Flow<List<TransactionEntity>>
 
     fun observePending(): Flow<List<TransactionEntity>>
+
+    fun observePendingCount(): Flow<Int>
 
     fun observePendingItems(): Flow<List<PendingTriageItem>>
 
@@ -41,4 +45,6 @@ interface TransactionRepository {
     fun observeOpenTargets(type: TransactionType): Flow<List<LoanItem>>
 
     suspend fun recordSettlement(originalId: Long, amount: Long, accountId: Long, now: Long): Boolean
+
+    suspend fun splitTransaction(parentId: Long, inputs: List<SplitChildInput>): SplitOutcome
 }

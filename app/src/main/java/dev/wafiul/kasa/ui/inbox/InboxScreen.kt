@@ -1,6 +1,7 @@
 package dev.wafiul.kasa.ui.inbox
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -76,15 +80,26 @@ fun InboxScreen(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Checkbox(
-                        checked = saveRule,
-                        onCheckedChange = viewModel::setSaveRule
-                    )
-                    Text(
-                        "Simpan pilihan ini sebagai aturan otomatis",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = mutedColor()
-                    )
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(
+                                role = Role.Checkbox,
+                                onClick = { viewModel.setSaveRule(!saveRule) }
+                            )
+                            .semantics { role = Role.Checkbox },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = saveRule,
+                            onCheckedChange = null
+                        )
+                        Text(
+                            "Simpan pilihan ini sebagai aturan otomatis",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = mutedColor()
+                        )
+                    }
                 }
             }
 

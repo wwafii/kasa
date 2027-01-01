@@ -1,6 +1,7 @@
 package dev.wafiul.kasa.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -29,6 +30,7 @@ object KasaDestinations {
 @Composable
 fun KasaNavHost(
     startDestination: String,
+    deepLinkRoute: String? = null,
     onRequestNotificationPermission: () -> Unit
 ) {
     val navController = rememberNavController()
@@ -37,13 +39,25 @@ fun KasaNavHost(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: startDestination
 
+    LaunchedEffect(deepLinkRoute) {
+        if (deepLinkRoute != null && deepLinkRoute != startDestination) {
+            navController.navigate(deepLinkRoute) {
+                popUpTo(startDestination) { inclusive = startDestination == KasaDestinations.ONBOARDING }
+                launchSingleTop = true
+            }
+        }
+    }
+
     KasaAppScaffold(
         currentRoute = currentRoute,
         pendingCount = pendingCount,
         onNavigate = { route ->
             navController.navigate(route) {
-                popUpTo(KasaDestinations.DASHBOARD)
+                popUpTo(KasaDestinations.DASHBOARD) {
+                    saveState = true
+                }
                 launchSingleTop = true
+                restoreState = true
             }
         },
         onBack = { navController.popBackStack() },

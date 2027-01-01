@@ -49,6 +49,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.wafiul.kasa.domain.model.AccountType
 import dev.wafiul.kasa.ui.components.AmountText
+import dev.wafiul.kasa.ui.components.tabular
 import dev.wafiul.kasa.ui.theme.hairlineColor
 import dev.wafiul.kasa.ui.theme.mutedColor
 import dev.wafiul.kasa.util.MoneyFormatter
@@ -61,8 +62,15 @@ fun AccountsScreen(
 ) {
     val balances by viewModel.balances.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var editing by remember { mutableStateOf<AccountInput?>(null) }
+
+    LaunchedEffect(viewModel.saveResult) {
+        viewModel.saveResult.collect { result ->
+            if (result.isSuccess) editing = null
+        }
+    }
 
     LaunchedEffect(error) {
         if (error != null) {
@@ -135,7 +143,7 @@ fun AccountsScreen(
                                         item.account.sourcePackage,
                                         "Saldo awal: " + MoneyFormatter.formatRupiah(item.account.initialBalance)
                                     ).joinToString(" · "),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodySmall.tabular(),
                                     color = mutedColor()
                                 )
                             },
@@ -158,9 +166,8 @@ fun AccountsScreen(
                     input = input,
                     supportedPackages = viewModel.supportedPackages,
                     onDismiss = { editing = null },
-                    onSave = { updated ->
-                        if (viewModel.save(updated)) editing = null
-                    }
+                    saving = isSaving,
+                    onSave = viewModel::save
                 )
             }
         }
@@ -179,8 +186,9 @@ fun AccountsScreen(
 private fun AccountForm(
     input: AccountInput,
     supportedPackages: Set<String>,
+    saving: Boolean,
     onDismiss: () -> Unit,
-    onSave: (AccountInput) -> Unit
+    onSave: (AccountInput) -> Boolean
 ) {
     var name by remember { mutableStateOf(input.name) }
     var type by remember { mutableStateOf(input.type) }
@@ -272,6 +280,7 @@ private fun AccountForm(
                         )
                     )
                 },
+                enabled = !saving,
                 modifier = Modifier.weight(1f)
             ) {
                 Text("Simpan")

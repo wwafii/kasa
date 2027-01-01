@@ -23,13 +23,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.wafiul.kasa.domain.model.TransactionStatus
 import dev.wafiul.kasa.ui.components.AmountText
@@ -49,6 +56,15 @@ fun DashboardScreen(
     viewModel: DashboardViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val month by viewModel.currentMonth.collectAsStateWithLifecycle()
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refreshCurrentMonth()
+    }
+    LaunchedEffect(month) {
+        delay(viewModel.millisUntilNextMonthBoundary())
+        viewModel.refreshCurrentMonth()
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -99,7 +115,10 @@ fun DashboardScreen(
                                 text = "${state.pendingCount} transaksi perlu dirapikan ›",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = KasaPalette.Pending,
-                                modifier = Modifier.clickable { onOpenInbox() }
+                                modifier = Modifier
+                                    .clickable { onOpenInbox() }
+                                    .semantics { role = Role.Button }
+                                    .padding(vertical = 12.dp)
                             )
                         }
                     }

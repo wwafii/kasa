@@ -9,6 +9,8 @@ import dev.wafiul.kasa.data.local.entity.TransactionEntity
 import dev.wafiul.kasa.domain.model.Direction
 import dev.wafiul.kasa.domain.model.TransactionStatus
 import dev.wafiul.kasa.domain.model.TransactionType
+import dev.wafiul.kasa.domain.model.SplitOutcome
+import dev.wafiul.kasa.domain.policy.SplitChildInput
 import dev.wafiul.kasa.domain.policy.TransactionValidator
 import dev.wafiul.kasa.domain.repository.AccountRepository
 import dev.wafiul.kasa.domain.repository.CategoryRepository
@@ -17,9 +19,12 @@ import dev.wafiul.kasa.util.DateTimeUtil
 import java.time.Clock
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
@@ -63,6 +68,9 @@ class TransactionsViewModel @Inject constructor(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    private val _splitCompleted = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val splitCompleted: SharedFlow<Unit> = _splitCompleted.asSharedFlow()
+
     private val criteria: StateFlow<FilterCriteria> = combine(
         typeFilter,
         accountFilter,
@@ -97,7 +105,7 @@ class TransactionsViewModel @Inject constructor(
             categories = categories,
             typeFilter = filter.type,
             accountFilter = filter.account,
-            query = query.value.orEmpty(),
+            query = filter.query.orEmpty(),
             monthOffset = filter.monthOffset
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TransactionsUiState())
@@ -156,6 +164,39 @@ class TransactionsViewModel @Inject constructor(
                 _error.value = null
             } catch (e: IllegalArgumentException) {
                 _error.value = e.message ?: "Data transaksi tidak valid"
+            }
+        }
+        return true
+    }
+
+    fun splitTransaction(parentId: Long, parts: List<SplitChildInput>): Boolean {
+        val parent = uiState.value.transactions.firstOrNull { it.id == parentId }
+        if (parent == null || parent.status != TransactionStatus.CONFIRMED || parent.isSplitParent ||
+            parent.linkedTransactionId != null || parent.parentTransactionId != null
+        ) {
+            _error.value = "Transaksi tidak bisa dipecah"
+            return false
+        }
+        if (parts.size < 2 || parts.any { it.amount <= 0L }) {
+            _error.value = "Minimal 2 bagian dengan nominal lebih dari 0"
+            return false
+        }
+        val sum = parts.fold(0L) { acc, part ->
+            if (part.amount > Long.MAX_VALUE - acc) Long.MAX_VALUE else acc + part.amount
+        }
+        if (sum != parent.amount) {
+            _error.value = "Jumlah bagian harus sama dengan ${parent.amount}"
+            return false
+        }
+        viewModelScope.launch {
+            when (transactionRepository.splitTransaction(parentId, parts)) {
+                SplitOutcome.Success -> {
+                    _error.value = null
+                    _splitCompleted.emit(Unit)
+                }
+                SplitOutcome.NotFound -> _error.value = "Transaksi tidak ditemukan"
+                SplitOutcome.NotEligible -> _error.value = "Transaksi tidak bisa dipecah"
+                SplitOutcome.Invalid -> _error.value = "Pembagian tidak valid"
             }
         }
         return true

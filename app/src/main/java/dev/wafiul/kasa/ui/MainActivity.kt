@@ -14,12 +14,13 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import dagger.hilt.android.AndroidEntryPoint
 import dev.wafiul.kasa.domain.repository.SettingsRepository
+import dev.wafiul.kasa.ui.navigation.KasaDeepLinks
 import dev.wafiul.kasa.ui.navigation.KasaDestinations
 import dev.wafiul.kasa.ui.navigation.KasaNavHost
 import dev.wafiul.kasa.ui.theme.KasaTheme
@@ -34,12 +35,19 @@ class MainActivity : ComponentActivity() {
     private val notificationPermissionLauncher: ActivityResultLauncher<String> =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    private var pendingDeepLink: String? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        pendingDeepLink = KasaDeepLinks.routeFrom(intent?.data?.toString())
         setContent {
             KasaTheme {
-                var startDestination by remember { mutableStateOf<String?>(null) }
+                var startDestination by rememberSaveable { mutableStateOf<String?>(null) }
+                var deepLinkRoute by rememberSaveable { mutableStateOf(pendingDeepLink) }
+                LaunchedEffect(pendingDeepLink) {
+                    if (pendingDeepLink != null) deepLinkRoute = pendingDeepLink
+                }
                 LaunchedEffect(Unit) {
                     startDestination = if (settingsRepository.onboardingCompleted.first()) {
                         KasaDestinations.DASHBOARD
@@ -55,11 +63,18 @@ class MainActivity : ComponentActivity() {
                 } else {
                     KasaNavHost(
                         startDestination = destination,
+                        deepLinkRoute = deepLinkRoute,
                         onRequestNotificationPermission = ::requestNotificationPermission
                     )
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingDeepLink = KasaDeepLinks.routeFrom(intent.data?.toString())
     }
 
     private fun requestNotificationPermission() {

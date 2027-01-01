@@ -59,7 +59,8 @@ import dev.wafiul.kasa.domain.model.TransactionType
         Index(value = ["sourceNotificationKey"], unique = true),
         Index("parentTransactionId"),
         Index("linkedTransactionId"),
-        Index("sourcePackage", "occurredAt")
+        Index("sourcePackage", "occurredAt"),
+        Index("createdAt")
     ]
 )
 data class TransactionEntity(

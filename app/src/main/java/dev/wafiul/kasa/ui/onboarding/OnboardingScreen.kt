@@ -19,6 +19,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +45,13 @@ fun OnboardingScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val listenerEnabled by viewModel.listenerEnabled.collectAsStateWithLifecycle()
     val notificationGranted by viewModel.notificationGranted.collectAsStateWithLifecycle()
+    val isCompleting by viewModel.isCompleting.collectAsStateWithLifecycle()
+    val completed by viewModel.completed.collectAsStateWithLifecycle()
+    val error by viewModel.error.collectAsStateWithLifecycle()
+
+    LaunchedEffect(completed) {
+        if (completed) onComplete()
+    }
 
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
@@ -117,11 +125,17 @@ fun OnboardingScreen(
 
         Spacer(Modifier.height(4.dp))
 
+        if (error != null) {
+            Text(
+                text = error.orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                color = KasaPalette.Expense
+            )
+        }
+
         Button(
-            onClick = {
-                viewModel.complete()
-                onComplete()
-            },
+            onClick = viewModel::complete,
+            enabled = !isCompleting && !completed,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("Mulai")

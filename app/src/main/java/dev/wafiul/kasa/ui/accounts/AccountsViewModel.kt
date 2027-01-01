@@ -10,9 +10,13 @@ import dev.wafiul.kasa.domain.repository.AccountRepository
 import dev.wafiul.kasa.domain.repository.SettingsRepository
 import java.time.Clock
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -40,10 +44,18 @@ class AccountsViewModel @Inject constructor(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    private val _isSaving = MutableStateFlow(false)
+    val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
+
+    /** Dipancarkan setelah write ke DB selesai, sehingga UI hanya menutup sheet saat tersimpan. */
+    private val _saveResult = MutableSharedFlow<Result<Unit>>(extraBufferCapacity = 1)
+    val saveResult: SharedFlow<Result<Unit>> = _saveResult.asSharedFlow()
+
     fun clearError() {
         _error.value = null
     }
 
+    /** Return false jika validasi gagal; untuk write async pantau [saveResult]. */
     fun save(input: AccountInput): Boolean {
         if (input.name.isBlank() || input.initialBalance < 0L) {
             _error.value = "Nama wajib diisi dan saldo awal tidak boleh negatif"
@@ -62,11 +74,20 @@ class AccountsViewModel @Inject constructor(
             updatedAt = now
         )
         viewModelScope.launch {
+            if (_isSaving.value) return@launch
+            _isSaving.value = true
             try {
                 accountRepository.save(account)
                 _error.value = null
-            } catch (e: IllegalArgumentException) {
-                _error.value = e.message ?: "Data akun tidak valid"
+                _saveResult.emit(Result.success(Unit))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val message = e.message ?: "Gagal menyimpan akun"
+                _error.value = message
+                _saveResult.emit(Result.failure(e))
+            } finally {
+                _isSaving.value = false
             }
         }
         return true

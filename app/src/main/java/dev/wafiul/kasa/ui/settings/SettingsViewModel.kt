@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.wafiul.kasa.domain.repository.SettingsRepository
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -18,23 +19,23 @@ class SettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository
 ) : ViewModel() {
 
-    private val _permissionsRevision = MutableStateFlow(0)
+    private val _permissions = MutableStateFlow(PermissionSnapshot(false, false))
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
     val uiState: StateFlow<SettingsUiState> = combine(
         settingsRepository.monitoredPackagesOverride,
         settingsRepository.rawTextRetentionDays,
-        _permissionsRevision
-    ) { override, retentionDays, _ ->
+        _permissions
+    ) { override, retentionDays, permissions ->
         val supported = settingsRepository.supportedPackages
         val effective = if (override.isEmpty()) supported else override intersect supported
         SettingsUiState(
             supportedPackages = supported.toList(),
             enabledPackages = effective,
             retentionDays = retentionDays,
-            listenerEnabled = settingsRepository.isNotificationListenerEnabled(),
-            notificationGranted = settingsRepository.isNotificationPermissionGranted()
+            listenerEnabled = permissions.listenerEnabled,
+            notificationGranted = permissions.notificationGranted
         )
     }.stateIn(
         viewModelScope,
@@ -42,18 +43,18 @@ class SettingsViewModel @Inject constructor(
         SettingsUiState(
             supportedPackages = settingsRepository.supportedPackages.toList(),
             enabledPackages = settingsRepository.supportedPackages,
-            listenerEnabled = settingsRepository.isNotificationListenerEnabled(),
-            notificationGranted = settingsRepository.isNotificationPermissionGranted()
+            listenerEnabled = false,
+            notificationGranted = false
         )
     )
 
+    init {
+        refreshPermissions()
+    }
+
     fun setPackageEnabled(packageName: String, enabled: Boolean) {
-        val supported = settingsRepository.supportedPackages
-        val current = uiState.value.enabledPackages
-        val next = if (enabled) current + packageName else current - packageName
-        val override = if (next.containsAll(supported)) emptySet() else next
         viewModelScope.launch {
-            settingsRepository.setMonitoredPackagesOverride(override)
+            settingsRepository.setPackageEnabled(packageName, enabled)
         }
     }
 
@@ -73,12 +74,28 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun refreshPermissions() {
-        _permissionsRevision.value += 1
+        viewModelScope.launch {
+            try {
+                _permissions.value = PermissionSnapshot(
+                    listenerEnabled = settingsRepository.isNotificationListenerEnabled(),
+                    notificationGranted = settingsRepository.isNotificationPermissionGranted()
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _error.value = e.message ?: "Gagal memuat status izin"
+            }
+        }
     }
 
     fun notificationListenerSettingsIntent() = settingsRepository.notificationListenerSettingsIntent()
 
     fun appNotificationSettingsIntent() = settingsRepository.appNotificationSettingsIntent()
+
+    private data class PermissionSnapshot(
+        val listenerEnabled: Boolean,
+        val notificationGranted: Boolean
+    )
 }
 
 data class SettingsUiState(

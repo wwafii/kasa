@@ -25,15 +25,20 @@ object SplitValidator {
             errors += CHILDREN_EMPTY
         } else {
             var sum = 0L
+            var overflowed = false
             for (child in children) {
                 if (child.parentTransactionId != parent.id) errors += CHILD_WRONG_PARENT
                 if (child.isSplitParent) errors += CHILD_CANNOT_BE_PARENT
                 if (parent.id != 0L && child.id == parent.id) errors += CHILD_CANNOT_SELF_REFERENCE
                 if (child.amount <= 0L) errors += CHILD_AMOUNT_MUST_BE_POSITIVE
                 if (child.linkedTransactionId != null) errors += CHILD_CANNOT_BE_SETTLEMENT
-                sum += child.amount
+                if (child.amount > Long.MAX_VALUE - sum) {
+                    overflowed = true
+                } else {
+                    sum += child.amount
+                }
             }
-            if (sum != parent.amount) errors += SUM_MISMATCH
+            if (overflowed || sum != parent.amount) errors += SUM_MISMATCH
         }
 
         return errors.distinct()
