@@ -2,6 +2,7 @@ package dev.wafiul.kasa.domain.repository
 
 import dev.wafiul.kasa.data.local.dao.CashflowSummary
 import dev.wafiul.kasa.data.local.entity.TransactionEntity
+import dev.wafiul.kasa.domain.model.LoanItem
 import dev.wafiul.kasa.domain.model.PendingTriageItem
 import dev.wafiul.kasa.domain.model.TriageOutcome
 import dev.wafiul.kasa.domain.model.TransactionStatus
@@ -34,4 +35,10 @@ interface TransactionRepository {
     suspend fun ignorePending(transactionId: Long, now: Long): Boolean
 
     suspend fun insertManual(transaction: TransactionEntity): Long
+
+    suspend fun findOpenTargets(type: TransactionType): List<LoanItem>
+
+    fun observeOpenTargets(type: TransactionType): Flow<List<LoanItem>>
+
+    suspend fun recordSettlement(originalId: Long, amount: Long, accountId: Long, now: Long): Boolean
 }

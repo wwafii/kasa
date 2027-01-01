@@ -16,6 +16,7 @@ import java.time.Clock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 
 class FakeTriageStore(
     val transactions: MutableList<TransactionEntity> = mutableListOf(),
@@ -25,6 +26,7 @@ class FakeTriageStore(
 ) : TriageStore {
 
     private val pendingFlow = MutableStateFlow<List<TransactionEntity>>(emptyList())
+    private val revision = MutableStateFlow(0)
 
     init {
         syncPending()
@@ -34,9 +36,13 @@ class FakeTriageStore(
         pendingFlow.value = transactions
             .filter { it.status == TransactionStatus.PENDING && !it.isSplitParent }
             .sortedByDescending { it.occurredAt }
+        revision.value += 1
     }
 
     override fun observePending(): Flow<List<TransactionEntity>> = pendingFlow.asStateFlow()
+
+    override fun observeOpenDebtOrReceivable(type: TransactionType): Flow<List<TransactionEntity>> =
+        revision.map { findOpenDebtOrReceivable(type) }
 
     override suspend fun findTransactionById(id: Long): TransactionEntity? =
         transactions.firstOrNull { it.id == id }

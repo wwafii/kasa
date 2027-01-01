@@ -27,6 +27,9 @@ class RoomTriageStore @Inject constructor(
     override suspend fun findOpenDebtOrReceivable(type: TransactionType): List<TransactionEntity> =
         db.transactionDao().findOpenDebtOrReceivable(type, null, null)
 
+    override fun observeOpenDebtOrReceivable(type: TransactionType): Flow<List<TransactionEntity>> =
+        db.transactionDao().observeOpenDebtOrReceivable(type)
+
     override suspend fun confirmPendingAndSaveRule(
         id: Long,
         updated: TransactionEntity,

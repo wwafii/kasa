@@ -5,11 +5,13 @@ import dev.wafiul.kasa.data.local.entity.AccountEntity
 import dev.wafiul.kasa.data.local.entity.CategoryEntity
 import dev.wafiul.kasa.data.local.entity.TransactionEntity
 import dev.wafiul.kasa.domain.model.AccountBalance
+import dev.wafiul.kasa.domain.model.LoanItem
 import dev.wafiul.kasa.domain.model.PendingTriageItem
 import dev.wafiul.kasa.domain.model.TriageOutcome
 import dev.wafiul.kasa.domain.model.TransactionStatus
 import dev.wafiul.kasa.domain.model.TransactionType
 import dev.wafiul.kasa.domain.policy.TriageAction
+import dev.wafiul.kasa.domain.policy.TransactionValidator
 import dev.wafiul.kasa.domain.repository.AccountRepository
 import dev.wafiul.kasa.domain.repository.CategoryRepository
 import dev.wafiul.kasa.domain.repository.SettingsRepository
@@ -46,7 +48,11 @@ class FakeTransactionRepository(
 
     override fun observeAccountBalanceDelta(accountId: Long): Flow<Long> = MutableStateFlow(0L)
 
-    override fun observeOutstanding(type: TransactionType): Flow<Long> = MutableStateFlow(0L)
+    override fun observeOutstanding(type: TransactionType): Flow<Long> = transactions.map { list ->
+        list.filter {
+            it.type == type && it.status == TransactionStatus.CONFIRMED && !it.isSettled && it.linkedTransactionId == null
+        }.sumOf { tx -> (tx.amount - paidFor(tx.id)).coerceAtLeast(0L) }
+    }
 
     override suspend fun triage(transactionId: Long, action: TriageAction, saveRule: Boolean): TriageOutcome =
         triageRepository?.triage(transactionId, action, saveRule) ?: TriageOutcome.NotFound
@@ -54,9 +60,53 @@ class FakeTransactionRepository(
     override suspend fun ignorePending(transactionId: Long, now: Long): Boolean = onIgnore(transactionId, now)
 
     override suspend fun insertManual(transaction: TransactionEntity): Long {
-        transactions.value = transactions.value + transaction.copy(id = (transactions.value.maxOfOrNull { it.id } ?: 0L) + 1L)
-        return transactions.value.last().id
+        val nextId = (transactions.value.maxOfOrNull { it.id } ?: 0L) + 1L
+        transactions.value = transactions.value + transaction.copy(id = nextId)
+        return nextId
     }
+
+    override suspend fun findOpenTargets(type: TransactionType): List<LoanItem> =
+        openTargets(type, transactions.value)
+
+    override fun observeOpenTargets(type: TransactionType): Flow<List<LoanItem>> =
+        transactions.map { openTargets(type, it) }
+
+    private fun openTargets(type: TransactionType, rows: List<TransactionEntity>): List<LoanItem> =
+        rows
+            .filter { it.type == type && it.status == TransactionStatus.CONFIRMED && !it.isSettled && it.linkedTransactionId == null }
+            .map { tx ->
+                val paid = paidFor(tx.id, rows)
+                LoanItem(tx, paid, (tx.amount - paid).coerceAtLeast(0L))
+            }
+
+    override suspend fun recordSettlement(originalId: Long, amount: Long, accountId: Long, now: Long): Boolean {
+        val original = transactions.value.firstOrNull { it.id == originalId } ?: return false
+        val paid = paidFor(originalId)
+        if (amount <= 0L || amount > original.amount - paid) return false
+        val nextId = (transactions.value.maxOfOrNull { it.id } ?: 0L) + 1L
+        val settlement = TransactionEntity(
+            id = nextId,
+            type = original.type,
+            status = TransactionStatus.CONFIRMED,
+            direction = TransactionValidator.expectedDirectionFor(original.type, isSettlement = true),
+            amount = amount,
+            occurredAt = now,
+            createdAt = now,
+            updatedAt = now,
+            accountId = accountId,
+            counterparty = original.counterparty,
+            linkedTransactionId = originalId
+        )
+        transactions.value = transactions.value.map {
+            if (it.id == originalId) it.copy(isSettled = paid + amount >= it.amount, updatedAt = now) else it
+        } + settlement
+        return true
+    }
+
+    private fun paidFor(originalId: Long, rows: List<TransactionEntity> = transactions.value): Long =
+        rows
+            .filter { it.linkedTransactionId == originalId && it.status == TransactionStatus.CONFIRMED }
+            .sumOf { it.amount }
 }
 
 class FakeAccountRepository : AccountRepository {

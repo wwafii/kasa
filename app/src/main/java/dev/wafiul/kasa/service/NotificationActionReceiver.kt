@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.widget.Toast
 import dagger.hilt.android.EntryPointAccessors
 import dev.wafiul.kasa.domain.model.TriageOutcome
@@ -38,16 +39,14 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 when (outcome) {
                     is TriageOutcome.Applied,
                     TriageOutcome.AlreadyResolved -> entryPoint.triageNotifier().cancel(transactionId)
-                    is TriageOutcome.Rejected -> Handler(Looper.getMainLooper()).post {
-                        Toast.makeText(appContext, "Aksi belum bisa diterapkan", Toast.LENGTH_SHORT).show()
-                    }
-                    TriageOutcome.NotFound,
-                    TriageOutcome.Failed -> Unit
+                    is TriageOutcome.Rejected -> showToast(appContext, "Aksi belum bisa diterapkan")
+                    TriageOutcome.Failed -> showToast(appContext, "Gagal memproses aksi, coba lagi")
+                    TriageOutcome.NotFound -> Unit
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Unit
+                Log.w(TAG, "Failed to apply triage action: ${e.javaClass.simpleName}")
             } finally {
                 pendingResult.finish()
                 scope.cancel()
@@ -55,7 +54,14 @@ class NotificationActionReceiver : BroadcastReceiver() {
         }
     }
 
+    private fun showToast(context: Context, message: String) {
+        Handler(Looper.getMainLooper()).post {
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     companion object {
+        private const val TAG = "KasaTriageAction"
         const val EXTRA_TRANSACTION_ID = "dev.wafiul.kasa.extra.TRANSACTION_ID"
         const val EXTRA_SAVE_RULE = "dev.wafiul.kasa.extra.SAVE_RULE"
 

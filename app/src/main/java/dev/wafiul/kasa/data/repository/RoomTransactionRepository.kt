@@ -3,6 +3,7 @@ package dev.wafiul.kasa.data.repository
 import dev.wafiul.kasa.data.local.dao.CashflowSummary
 import dev.wafiul.kasa.data.local.db.KasaDatabase
 import dev.wafiul.kasa.data.local.entity.TransactionEntity
+import dev.wafiul.kasa.domain.model.LoanItem
 import dev.wafiul.kasa.domain.model.PendingTriageItem
 import dev.wafiul.kasa.domain.model.TriageOutcome
 import dev.wafiul.kasa.domain.model.TransactionStatus
@@ -12,8 +13,14 @@ import dev.wafiul.kasa.domain.policy.TransactionValidator
 import dev.wafiul.kasa.domain.repository.TransactionRepository
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
 class RoomTransactionRepository @Inject constructor(
     private val db: KasaDatabase,
@@ -50,7 +57,7 @@ class RoomTransactionRepository @Inject constructor(
 
     override suspend fun insertManual(transaction: TransactionEntity): Long {
         val manual = transaction.copy(
-            status = dev.wafiul.kasa.domain.model.TransactionStatus.CONFIRMED,
+            status = TransactionStatus.CONFIRMED,
             sourcePackage = null,
             sourceNotificationKey = null,
             dedupHash = null,
@@ -64,5 +71,49 @@ class RoomTransactionRepository @Inject constructor(
         )
         require(TransactionValidator.isValid(manual)) { "Transaksi manual tidak valid" }
         return db.transactionDao().insert(manual)
+    }
+
+    override suspend fun findOpenTargets(type: TransactionType): List<LoanItem> =
+        db.transactionDao().findOpenDebtOrReceivable(type, null, null).map { tx ->
+            val paid = db.transactionDao().sumConfirmedSettlements(tx.id, tx.type)
+            LoanItem(transaction = tx, paid = paid, remaining = (tx.amount - paid).coerceAtLeast(0L))
+        }
+
+    override fun observeOpenTargets(type: TransactionType): Flow<List<LoanItem>> =
+        db.transactionDao().observeOpenDebtOrReceivable(type).flatMapLatest { targets ->
+            if (targets.isEmpty()) {
+                flowOf(emptyList())
+            } else {
+                combine(
+                    targets.map { tx ->
+                        db.transactionDao().observeSettlements(tx.id).map { settlements ->
+                            val paid = settlements
+                                .filter { it.status == TransactionStatus.CONFIRMED && !it.isSplitParent && it.type == tx.type }
+                                .sumOf { it.amount }
+                            LoanItem(transaction = tx, paid = paid, remaining = (tx.amount - paid).coerceAtLeast(0L))
+                        }
+                    }
+                ) { items -> items.toList() }
+            }
+        }
+
+    override suspend fun recordSettlement(originalId: Long, amount: Long, accountId: Long, now: Long): Boolean {
+        val original = db.transactionDao().findById(originalId)
+            ?.takeIf { it.type == TransactionType.DEBT || it.type == TransactionType.RECEIVABLE }
+            ?: return false
+        val settlement = TransactionEntity(
+            type = original.type,
+            status = TransactionStatus.CONFIRMED,
+            direction = TransactionValidator.expectedDirectionFor(original.type, isSettlement = true),
+            amount = amount,
+            occurredAt = now,
+            createdAt = now,
+            updatedAt = now,
+            accountId = accountId,
+            counterparty = original.counterparty,
+            linkedTransactionId = originalId,
+            note = "Pelunasan manual"
+        )
+        return db.transactionDao().insertAutoTransaction(settlement) > 0L
     }
 }

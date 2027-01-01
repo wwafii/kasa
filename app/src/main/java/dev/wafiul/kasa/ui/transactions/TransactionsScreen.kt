@@ -22,8 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -55,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.wafiul.kasa.domain.model.TransactionStatus
 import dev.wafiul.kasa.domain.model.TransactionType
 import dev.wafiul.kasa.ui.components.AmountText
+import dev.wafiul.kasa.ui.components.PickerField
 import dev.wafiul.kasa.ui.components.displayDate
 import dev.wafiul.kasa.ui.components.displayTitle
 import dev.wafiul.kasa.ui.components.labelForPackage
@@ -348,46 +347,6 @@ private fun ManualTransactionForm(
             }
         }
         Spacer(Modifier.height(8.dp))
-    }
-}
-
-@Composable
-private fun PickerField(
-    label: String,
-    options: List<Pair<Long?, String>>,
-    selectedId: Long?,
-    onSelect: (Long?) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Box(modifier) {
-        OutlinedButton(
-            onClick = { expanded = true },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                text = if (label == "Akun" || label == "Akun tujuan" || label == "Kategori (opsional)") {
-                    "$label: " + (options.firstOrNull { it.first == selectedId }?.second ?: "Pilih")
-                } else {
-                    label
-                },
-                maxLines = 1
-            )
-        }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false }
-        ) {
-            options.forEach { (id, text) ->
-                DropdownMenuItem(
-                    text = { Text(text) },
-                    onClick = {
-                        onSelect(id)
-                        expanded = false
-                    }
-                )
-            }
-        }
     }
 }
 

@@ -120,6 +120,12 @@ interface TransactionDao {
         amount: Long?
     ): List<TransactionEntity>
 
+    @Query("""SELECT * FROM transactions
+        WHERE type = :type AND status = 'CONFIRMED' AND isSettled = 0
+          AND isSplitParent = 0 AND linkedTransactionId IS NULL
+        ORDER BY occurredAt DESC""")
+    fun observeOpenDebtOrReceivable(type: TransactionType): Flow<List<TransactionEntity>>
+
     @Query("""UPDATE transactions
         SET rawNotificationText = NULL, updatedAt = :now
         WHERE createdAt < :cutoff AND rawNotificationText IS NOT NULL""")

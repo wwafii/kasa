@@ -21,6 +21,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -32,9 +33,14 @@ class TriageRepository @Inject constructor(
 ) {
     private val mutex = Mutex()
 
-    fun observePendingItems(): Flow<List<PendingTriageItem>> = store.observePending().map { rows ->
+    fun observePendingItems(): Flow<List<PendingTriageItem>> = combine(
+        store.observePending(),
+        store.observeOpenDebtOrReceivable(TransactionType.DEBT),
+        store.observeOpenDebtOrReceivable(TransactionType.RECEIVABLE)
+    ) { rows, debts, receivables ->
         rows.map { tx ->
-            val swap = TriageActionPolicy.selectSmartSwap(tx, store.findOpenDebtOrReceivable(targetTypeFor(tx.direction)))
+            val candidates = if (tx.direction == Direction.OUT) debts else receivables
+            val swap = TriageActionPolicy.selectSmartSwap(tx, candidates)
             PendingTriageItem(transaction = tx, options = TriageActionPolicy.options(tx, swap))
         }
     }

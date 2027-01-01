@@ -160,6 +160,8 @@ class TriageRepositoryTest {
             override suspend fun findTransactionById(id: Long): TransactionEntity? = throw IllegalStateException("db_locked")
             override suspend fun findActiveAccounts(): List<AccountEntity> = emptyList()
             override suspend fun findOpenDebtOrReceivable(type: TransactionType): List<TransactionEntity> = emptyList()
+            override fun observeOpenDebtOrReceivable(type: TransactionType): kotlinx.coroutines.flow.Flow<List<TransactionEntity>> =
+                kotlinx.coroutines.flow.emptyFlow()
             override suspend fun confirmPendingAndSaveRule(id: Long, updated: TransactionEntity, rule: RuleEntity?): Int = CONFIRM_NOT_FOUND
         }
         assertEquals(TriageOutcome.Failed, TriageRepository(throwingStore, clock).triage(1L, TriageAction.CONFIRM_EXPENSE))

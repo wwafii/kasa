@@ -10,8 +10,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import dev.wafiul.kasa.ui.accounts.AccountsScreen
 import dev.wafiul.kasa.ui.dashboard.DashboardScreen
+import dev.wafiul.kasa.ui.debt.DebtScreen
 import dev.wafiul.kasa.ui.inbox.InboxScreen
 import dev.wafiul.kasa.ui.onboarding.OnboardingScreen
+import dev.wafiul.kasa.ui.settings.SettingsScreen
 import dev.wafiul.kasa.ui.transactions.TransactionsScreen
 
 object KasaDestinations {
@@ -20,6 +22,8 @@ object KasaDestinations {
     const val INBOX = "inbox"
     const val TRANSACTIONS = "transactions"
     const val ACCOUNTS = "accounts"
+    const val DEBT = "debt"
+    const val SETTINGS = "settings"
 }
 
 @Composable
@@ -42,7 +46,8 @@ fun KasaNavHost(
                 launchSingleTop = true
             }
         },
-        onBack = { navController.popBackStack() }
+        onBack = { navController.popBackStack() },
+        onOpenSettings = { navController.navigate(KasaDestinations.SETTINGS) }
     ) { padding ->
         NavHost(
             navController = navController,
@@ -73,6 +78,12 @@ fun KasaNavHost(
             }
             composable(KasaDestinations.ACCOUNTS) {
                 AccountsScreen(contentPadding = padding)
+            }
+            composable(KasaDestinations.DEBT) {
+                DebtScreen(contentPadding = padding)
+            }
+            composable(KasaDestinations.SETTINGS) {
+                SettingsScreen(contentPadding = padding)
             }
         }
     }

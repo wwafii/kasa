@@ -104,7 +104,7 @@ class TriageNotifier @Inject constructor(
     }
 
     private fun requestCode(transactionId: Long, action: TriageAction): Int =
-        31 * transactionId.toInt() + action.ordinal
+        31 * (transactionId xor (transactionId ushr 32)).toInt() + action.ordinal
 
     private fun ensureChannel() {
         val channel = NotificationChannel(

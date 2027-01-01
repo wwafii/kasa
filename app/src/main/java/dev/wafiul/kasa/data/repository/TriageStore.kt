@@ -15,6 +15,8 @@ interface TriageStore {
 
     suspend fun findOpenDebtOrReceivable(type: TransactionType): List<TransactionEntity>
 
+    fun observeOpenDebtOrReceivable(type: TransactionType): Flow<List<TransactionEntity>>
+
     suspend fun confirmPendingAndSaveRule(
         id: Long,
         updated: TransactionEntity,

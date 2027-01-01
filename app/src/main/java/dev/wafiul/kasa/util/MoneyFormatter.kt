@@ -5,12 +5,12 @@ import java.util.Locale
 
 object MoneyFormatter {
     private val LOCALE = Locale("id", "ID")
-
-    fun formatRupiah(amount: Long): String {
-        val format = NumberFormat.getIntegerInstance(LOCALE).apply {
+    private val FORMAT = ThreadLocal.withInitial {
+        NumberFormat.getIntegerInstance(LOCALE).apply {
             isGroupingUsed = true
             maximumFractionDigits = 0
         }
-        return "Rp ${format.format(amount)}"
     }
+
+    fun formatRupiah(amount: Long): String = "Rp ${FORMAT.get().format(amount)}"
 }

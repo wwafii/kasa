@@ -5,8 +5,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -27,6 +29,7 @@ fun KasaAppScaffold(
     pendingCount: Int,
     onNavigate: (String) -> Unit,
     onBack: () -> Unit,
+    onOpenSettings: () -> Unit,
     content: @Composable (PaddingValues) -> Unit
 ) {
     val showBottomBar = currentRoute != KasaDestinations.ONBOARDING
@@ -35,6 +38,8 @@ fun KasaAppScaffold(
         KasaDestinations.INBOX -> "Perlu dirapikan" + if (pendingCount > 0) " ($pendingCount)" else ""
         KasaDestinations.TRANSACTIONS -> "Transaksi"
         KasaDestinations.ACCOUNTS -> "Akun"
+        KasaDestinations.DEBT -> "Hutang & Piutang"
+        KasaDestinations.SETTINGS -> "Pengaturan"
         else -> "Kasa"
     }
 
@@ -46,6 +51,13 @@ fun KasaAppScaffold(
                     if (currentRoute == KasaDestinations.INBOX) {
                         IconButton(onClick = onBack) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
+                        }
+                    }
+                },
+                actions = {
+                    if (showBottomBar && currentRoute != KasaDestinations.SETTINGS) {
+                        IconButton(onClick = onOpenSettings) {
+                            Icon(Icons.Outlined.Settings, contentDescription = "Pengaturan")
                         }
                     }
                 }
@@ -90,5 +102,6 @@ private val bottomDestinations = listOf(
     BottomDestination(KasaDestinations.DASHBOARD, "Beranda", Icons.Outlined.Home),
     BottomDestination(KasaDestinations.INBOX, "Inbox", Icons.Outlined.Inbox),
     BottomDestination(KasaDestinations.TRANSACTIONS, "Transaksi", Icons.AutoMirrored.Outlined.ReceiptLong),
+    BottomDestination(KasaDestinations.DEBT, "Hutang", Icons.Outlined.AccountBalance),
     BottomDestination(KasaDestinations.ACCOUNTS, "Akun", Icons.Outlined.AccountBalanceWallet)
 )

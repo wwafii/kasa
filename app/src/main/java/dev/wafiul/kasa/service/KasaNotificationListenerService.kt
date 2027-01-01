@@ -3,6 +3,7 @@ package dev.wafiul.kasa.service
 import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.util.Log
 import dagger.hilt.android.AndroidEntryPoint
 import dev.wafiul.kasa.data.local.datastore.UserPrefs
 import dev.wafiul.kasa.data.repository.TriageRepository
@@ -39,7 +40,7 @@ class KasaNotificationListenerService : NotificationListenerService() {
         try {
             activeNotifications?.forEach(::handle)
         } catch (e: Exception) {
-            Unit
+            Log.w(TAG, "Failed to sweep active notifications: ${e.javaClass.simpleName}")
         }
     }
 
@@ -75,8 +76,12 @@ class KasaNotificationListenerService : NotificationListenerService() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Unit
+                Log.w(TAG, "Failed to process notification: ${e.javaClass.simpleName}")
             }
         }
+    }
+
+    private companion object {
+        const val TAG = "KasaNotificationListener"
     }
 }
