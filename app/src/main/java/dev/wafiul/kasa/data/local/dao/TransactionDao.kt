@@ -90,6 +90,15 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE linkedTransactionId = :originalId ORDER BY occurredAt ASC")
     fun observeSettlements(originalId: Long): Flow<List<TransactionEntity>>
 
+    @Query("SELECT * FROM transactions WHERE isSplitParent = 0 ORDER BY occurredAt DESC, id DESC")
+    suspend fun getAll(): List<TransactionEntity>
+
+    @Query("DELETE FROM transactions")
+    suspend fun deleteAll(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(entities: List<TransactionEntity>): List<Long>
+
     @Query("""SELECT COUNT(*) FROM transactions
         WHERE dedupHash = :hash AND createdAt BETWEEN :from AND :to""")
     suspend fun countDedup(hash: String, from: Long, to: Long): Int

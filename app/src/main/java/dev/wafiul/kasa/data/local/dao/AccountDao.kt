@@ -31,4 +31,13 @@ interface AccountDao {
 
     @Query("SELECT * FROM accounts WHERE isActive = 1 ORDER BY id ASC")
     suspend fun findAllActive(): List<AccountEntity>
+
+    @Query("SELECT * FROM accounts")
+    suspend fun getAll(): List<AccountEntity>
+
+    @Query("DELETE FROM accounts")
+    suspend fun deleteAll(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(entities: List<AccountEntity>): List<Long>
 }

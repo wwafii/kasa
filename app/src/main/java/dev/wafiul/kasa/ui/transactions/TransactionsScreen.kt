@@ -276,6 +276,7 @@ fun TransactionsScreen(
                     onSave = { updated ->
                         val saved = viewModel.updateTransaction(updated)
                         if (saved) editing = null
+                        saved
                     }
                 )
             }
@@ -431,7 +432,7 @@ private fun ManualTransactionForm(
 
 private fun labelForStatus(status: TransactionStatus): String? = when (status) {
     TransactionStatus.PENDING -> "Perlu dirapikan"
-    TransactionStatus.IGNORED -> "Diabaikan"
+    TransactionStatus.IGNORED, TransactionStatus.DELETED -> null
     TransactionStatus.CONFIRMED -> null
 }
 

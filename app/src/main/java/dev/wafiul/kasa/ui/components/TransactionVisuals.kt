@@ -18,7 +18,7 @@ import dev.wafiul.kasa.util.DateTimeUtil
 @Composable
 fun semanticColor(type: TransactionType, status: TransactionStatus): Color = when (status) {
     TransactionStatus.PENDING -> KasaPalette.Pending
-    TransactionStatus.IGNORED -> MaterialTheme.colorScheme.onSurfaceVariant
+    TransactionStatus.IGNORED, TransactionStatus.DELETED -> MaterialTheme.colorScheme.onSurfaceVariant
     TransactionStatus.CONFIRMED -> when (type) {
         TransactionType.EXPENSE -> KasaPalette.Expense
         TransactionType.INCOME -> KasaPalette.Income

@@ -34,4 +34,13 @@ interface CategoryDao {
             defaults.forEach { insert(it) }
         }
     }
+
+    @Query("SELECT * FROM categories")
+    suspend fun getAll(): List<CategoryEntity>
+
+    @Query("DELETE FROM categories")
+    suspend fun deleteAll(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(entities: List<CategoryEntity>): List<Long>
 }

@@ -3,7 +3,7 @@
 **Auto-Expense & Cashflow Tracker** untuk Android Native — offline-first, privacy-first, deterministik.
 Menangkap notifikasi m-banking / e-wallet Indonesia secara otomatis lewat `NotificationListenerService`, lalu mengekstrak dan mengklasifikasikannya tanpa AI, LLM, cloud, atau OCR.
 
-> Status: **Tahap 1–4 + Tahap 5a/5b/5c selesai dan terverifikasi** (fondasi Room/Hilt + parser BCA & GoPay + core engine & policy + NotificationListenerService/1-tap triage + repository interfaces/Compose fondasi, Onboarding, Dashboard, Inbox, Transaksi, Akun, Hutang/Piutang, Settings; semua test, build & lint hijau). Sisa Tahap 6: `TriageBottomSheetActivity`, Split. Satu-satunya dokumen arsitektur: file ini.
+> Status: **Tahap 1–7 selesai dan terverifikasi** (fondasi Room/Hilt + parser BCA & GoPay + core engine & policy + NotificationListenerService/1-tap triage + repository interfaces/Compose fondasi, Onboarding, Dashboard, Inbox, Transaksi, Akun, Hutang/Piutang, Settings, Backup/Export-Import JSON+CSV via SAF, Health Check OEM, WorkManager purge; semua test, build & lint hijau). Sisa: Tahap 8 (instrumented test + hardening + polish). Satu-satunya dokumen arsitektur: file ini.
 
 ---
 
@@ -551,8 +551,8 @@ TransactionProcessor (engine, serial via Mutex)
 - [x] Tahap 5a: `domain/repository` + `RepositoryModule` + seed `CategoryDefaults`, `DateTimeUtil` (B5), `KasaTheme` + `AmountText(tnum)`, `MainActivity`/`KasaNavHost`, `Onboarding`, `Dashboard`, `Inbox`
 - [x] Tahap 5b: `KasaAppScaffold` (single Scaffold + NavigationBar), layar `Transaksi` (filter tipe/akun/bulan, pencarian, input manual tervalidasi) & `Akun` (saldo dihitung, tambah/ubah akun)
 - [x] Tahap 5c: layar `Hutang/Piutang` (daftar belum lunas + catat pelunasan via `SettlementCalculator`) & `Settings` (whitelist paket, retensi raw text, status izin)
-- [ ] Tahap 6: `TriageBottomSheetActivity`, Split
-- [ ] Tahap 7: Export/Import JSON & CSV via SAF, Health Check OEM, WorkManager purge
+- [x] Tahap 6: `TriageBottomSheetActivity`, Split
+- [x] Tahap 7: Export/Import JSON & CSV via SAF, Health Check OEM, WorkManager purge
 - [ ] Tahap 8: Instrumented test + hardening + polish tnum/semantic colors
 
 ### Estimasi

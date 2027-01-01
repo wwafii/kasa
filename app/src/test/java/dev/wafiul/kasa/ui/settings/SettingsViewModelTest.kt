@@ -1,6 +1,11 @@
 package dev.wafiul.kasa.ui.settings
 
+import dev.wafiul.kasa.data.export.BackupDto
+import dev.wafiul.kasa.data.export.ImportResult
 import dev.wafiul.kasa.data.repository.FakeSettingsRepository
+import dev.wafiul.kasa.domain.repository.BackupRepository
+import dev.wafiul.kasa.domain.repository.HealthRepository
+import dev.wafiul.kasa.domain.repository.HealthReport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.collect
@@ -23,12 +28,24 @@ class SettingsViewModelTest {
     private lateinit var repository: FakeSettingsRepository
     private lateinit var viewModel: SettingsViewModel
 
+    private val fakeBackup = object : BackupRepository {
+        override suspend fun exportJson(): BackupDto =
+            BackupDto(exportedAt = 0, accounts = emptyList(), categories = emptyList(), transactions = emptyList(), rules = emptyList(), budgets = emptyList())
+        override suspend fun importJson(backup: BackupDto): ImportResult = ImportResult(0, 0, 0, 0, 0)
+        override suspend fun exportCsvTransactions(): String = ""
+    }
+
+    private val fakeHealth = object : HealthRepository {
+        override suspend fun checkHealth(): HealthReport =
+            HealthReport(true, true, true, true, true)
+    }
+
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         repository = FakeSettingsRepository(supportedPackages = setOf("com.bca", "com.gojek.app"))
         repository.listenerEnabled = true
-        viewModel = SettingsViewModel(repository)
+        viewModel = SettingsViewModel(repository, fakeBackup, fakeHealth, dev.wafiul.kasa.data.export.JsonBackupSerializer())
     }
 
     @After

@@ -22,4 +22,13 @@ interface RuleDao {
 
     @Query("SELECT * FROM rules ORDER BY priority DESC, id ASC")
     fun observeAll(): Flow<List<RuleEntity>>
+
+    @Query("SELECT * FROM rules")
+    suspend fun getAll(): List<RuleEntity>
+
+    @Query("DELETE FROM rules")
+    suspend fun deleteAll(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(entities: List<RuleEntity>): List<Long>
 }

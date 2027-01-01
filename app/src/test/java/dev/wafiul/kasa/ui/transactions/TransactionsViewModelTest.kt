@@ -145,11 +145,13 @@ class TransactionsViewModelTest {
             )
         }
         val viewModel = TransactionsViewModel(repo, FakeAccountRepository(), FakeCategoryRepository(), clock)
+        val collector = launch(dispatcher) { viewModel.uiState.collect { } }
 
         val updated = testTx(id = 1L, amount = 150_000L, occurredAt = january, status = TransactionStatus.CONFIRMED, accountId = 1L, counterparty = "Toko B")
         assertTrue(viewModel.updateTransaction(updated))
         assertEquals(150_000L, repo.transactions.value.single { it.id == 1L }.amount)
         assertEquals("Toko B", repo.transactions.value.single { it.id == 1L }.counterparty)
+        collector.cancel()
     }
 
     @Test
@@ -174,9 +176,11 @@ class TransactionsViewModelTest {
             )
         }
         val viewModel = TransactionsViewModel(repo, FakeAccountRepository(), FakeCategoryRepository(), clock)
+        val collector = launch(dispatcher) { viewModel.uiState.collect { } }
 
         assertTrue(viewModel.deleteTransaction(1L))
         assertEquals(TransactionStatus.DELETED, repo.transactions.value.single { it.id == 1L }.status)
+        collector.cancel()
     }
 
     @Test

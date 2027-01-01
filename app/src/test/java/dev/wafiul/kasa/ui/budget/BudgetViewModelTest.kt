@@ -18,6 +18,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -47,8 +48,8 @@ class BudgetViewModelTest {
         viewModel.setYearMonth(yearMonth)
         viewModel.setBudget(1L, 500_000L)
 
-        assertTrue(repo.budgets.containsKey(Pair(1L, yearMonth)))
-        assertEquals(500_000L, repo.budgets[Pair(1L, yearMonth)]!!.amountLimit)
+        assertTrue(repo.budgets.value.containsKey(Pair(1L, yearMonth)))
+        assertEquals(500_000L, repo.budgets.value[Pair(1L, yearMonth)]!!.amountLimit)
         assertNull(viewModel.error.value)
     }
 
@@ -60,19 +61,21 @@ class BudgetViewModelTest {
         viewModel.setYearMonth(yearMonth)
         viewModel.setBudget(1L, -100L)
 
-        assertFalse(repo.budgets.containsKey(Pair(1L, yearMonth)))
+        assertFalse(repo.budgets.value.containsKey(Pair(1L, yearMonth)))
         assertEquals("Nominal anggaran tidak boleh negatif", viewModel.error.value)
     }
 
     @Test
     fun deleteBudget_removes_budget() = runTest {
         val repo = FakeBudgetRepository().apply {
-            budgets[Pair(1L, yearMonth)] = dev.wafiul.kasa.data.local.entity.BudgetEntity(
-                categoryId = 1L,
-                yearMonth = yearMonth,
-                amountLimit = 500_000L,
-                createdAt = clock.millis(),
-                updatedAt = clock.millis()
+            budgets.value = budgets.value + (
+                Pair(1L, yearMonth) to dev.wafiul.kasa.data.local.entity.BudgetEntity(
+                    categoryId = 1L,
+                    yearMonth = yearMonth,
+                    amountLimit = 500_000L,
+                    createdAt = clock.millis(),
+                    updatedAt = clock.millis()
+                )
             )
         }
         val viewModel = BudgetViewModel(repo, FakeCategoryRepository(), FakeTransactionRepository(), clock)
@@ -80,7 +83,7 @@ class BudgetViewModelTest {
         viewModel.setYearMonth(yearMonth)
         viewModel.deleteBudget(1L)
 
-        assertFalse(repo.budgets.containsKey(Pair(1L, yearMonth)))
+        assertFalse(repo.budgets.value.containsKey(Pair(1L, yearMonth)))
         assertNull(viewModel.error.value)
     }
 }

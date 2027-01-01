@@ -6,13 +6,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -21,6 +23,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,21 +34,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.wafiul.kasa.R
-import dev.wafiul.kasa.data.local.entity.BudgetWithCategory
+import dev.wafiul.kasa.data.local.dao.BudgetWithCategory
 import dev.wafiul.kasa.data.local.entity.CategoryEntity
 import dev.wafiul.kasa.domain.model.TransactionType
 import dev.wafiul.kasa.ui.components.AmountText
 import dev.wafiul.kasa.ui.components.PickerField
 import dev.wafiul.kasa.ui.theme.KasaPalette
-import dev.wafiul.kasa.ui.theme.hairlineColor
 import dev.wafiul.kasa.ui.theme.mutedColor
-import androidx.compose.material3.MaterialTheme
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.foundation.layout.WindowWidthSizeClass
-import androidx.compose.foundation.layout.WindowHeightSizeClass
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.requiredWidth
 
 @Composable
 fun BudgetScreen(
@@ -120,8 +117,7 @@ fun BudgetScreen(
                     val overBudget = spent > budget.budget.amountLimit
 
                     Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = MaterialTheme.cardColors()
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(Modifier.padding(16.dp)) {
                             Text(
@@ -138,7 +134,7 @@ fun BudgetScreen(
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column {
@@ -263,7 +259,7 @@ fun BudgetScreen(
 
         SnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(contentPadding)
+            modifier = Modifier.padding(contentPadding)
         )
     }
 }

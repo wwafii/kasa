@@ -3,7 +3,7 @@ package dev.wafiul.kasa.ui.budget
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.wafiul.kasa.data.local.entity.BudgetWithCategory
+import dev.wafiul.kasa.data.local.dao.BudgetWithCategory
 import dev.wafiul.kasa.domain.repository.BudgetRepository
 import dev.wafiul.kasa.domain.repository.CategoryRepository
 import dev.wafiul.kasa.domain.repository.TransactionRepository
@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -40,7 +41,7 @@ class BudgetViewModel @Inject constructor(
 
     val budgets: StateFlow<List<BudgetWithCategory>> = combine(
         _yearMonth,
-        budgetRepository.observeBudgetsByMonth(_yearMonth)
+        budgetRepository.observeBudgetsByMonth(_yearMonth.value)
     ) { _, budgets -> budgets }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -64,7 +65,7 @@ class BudgetViewModel @Inject constructor(
         val parts = current.split("-")
         val year = parts[0].toInt()
         val month = parts[1].toInt()
-        val next = if (month == 12) "$(year + 1)-01" else "$year-${String("%02d", month + 1)}"
+        val next = if (month == 12) "$(year + 1)-01" else "$year-${String.format("%02d", month + 1)}"
         _yearMonth.value = next
     }
 
@@ -73,7 +74,7 @@ class BudgetViewModel @Inject constructor(
         val parts = current.split("-")
         val year = parts[0].toInt()
         val month = parts[1].toInt()
-        val prev = if (month == 1) "$(year - 1)-12" else "$year-${String("%02d", month - 1)}"
+        val prev = if (month == 1) "$(year - 1)-12" else "$year-${String.format("%02d", month - 1)}"
         _yearMonth.value = prev
     }
 

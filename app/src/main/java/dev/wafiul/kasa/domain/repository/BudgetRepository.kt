@@ -1,7 +1,7 @@
 package dev.wafiul.kasa.domain.repository
 
 import dev.wafiul.kasa.data.local.entity.BudgetEntity
-import dev.wafiul.kasa.data.local.entity.BudgetWithCategory
+import dev.wafiul.kasa.data.local.dao.BudgetWithCategory
 import kotlinx.coroutines.flow.Flow
 
 interface BudgetRepository {

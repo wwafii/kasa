@@ -3,7 +3,7 @@ package dev.wafiul.kasa.data.repository
 import dev.wafiul.kasa.data.local.dao.BudgetDao
 import dev.wafiul.kasa.data.local.db.KasaDatabase
 import dev.wafiul.kasa.data.local.entity.BudgetEntity
-import dev.wafiul.kasa.data.local.entity.BudgetWithCategory
+import dev.wafiul.kasa.data.local.dao.BudgetWithCategory
 import dev.wafiul.kasa.domain.repository.BudgetRepository
 import java.time.Clock
 import javax.inject.Inject

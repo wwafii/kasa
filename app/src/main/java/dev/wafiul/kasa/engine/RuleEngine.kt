@@ -98,6 +98,8 @@ class RuleEngine @Inject constructor() {
                     if (isValid(candidate)) return candidate
                 }
 
+                TransactionStatus.DELETED -> continue
+
                 TransactionStatus.CONFIRMED -> {
                     val accountId = if (rule.assignAccountId != null) {
                         loadAccount(rule.assignAccountId)?.takeIf { it.isActive }?.id

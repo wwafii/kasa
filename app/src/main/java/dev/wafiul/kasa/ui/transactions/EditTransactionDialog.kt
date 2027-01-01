@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -49,6 +50,8 @@ fun EditTransactionDialog(
     var error by remember { mutableStateOf<String?>(null) }
 
     val editableCategories = categories.filter { it.type == transaction.type }
+    val errorAmountPositive = stringResource(R.string.edit_error_amount_positive)
+    val errorSaveFailed = stringResource(R.string.edit_error_save_failed)
 
     Column(
         modifier = Modifier
@@ -130,7 +133,7 @@ fun EditTransactionDialog(
                 onClick = {
                     val amount = amountText.toLongOrNull() ?: 0L
                     if (amount <= 0L) {
-                        error = stringResource(R.string.edit_error_amount_positive)
+                        error = errorAmountPositive
                         return@Button
                     }
                     val updated = transaction.copy(
@@ -143,7 +146,7 @@ fun EditTransactionDialog(
                     )
                     val saved = onSave(updated)
                     if (!saved) {
-                        error = stringResource(R.string.edit_error_save_failed)
+                        error = errorSaveFailed
                     }
                 },
                 modifier = Modifier.weight(1f)
@@ -186,7 +189,10 @@ fun DeleteConfirmationDialog(
             }
             Button(
                 onClick = onConfirm,
-                colors = MaterialTheme.colorScheme.errorButtonColors,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                ),
                 modifier = Modifier.weight(1f)
             ) {
                 Text(stringResource(R.string.delete_confirm))

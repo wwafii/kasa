@@ -1,6 +1,7 @@
 package dev.wafiul.kasa.data.local.dao
 
 import androidx.room.Dao
+import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -56,10 +57,19 @@ interface BudgetDao {
           AND strftime('%Y-%m', t.occurredAt / 1000, 'unixepoch') = :yearMonth
     """)
     suspend fun spentByCategoryAndMonth(categoryId: Long, yearMonth: String): Long
+
+    @Query("SELECT * FROM budgets")
+    suspend fun getAll(): List<BudgetEntity>
+
+    @Query("DELETE FROM budgets")
+    suspend fun deleteAll(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(entities: List<BudgetEntity>): List<Long>
 }
 
 data class BudgetWithCategory(
-    val budget: BudgetEntity,
+    @Embedded(prefix = "") val budget: BudgetEntity,
     val categoryName: String,
     val categoryType: String,
     val spent: Long
