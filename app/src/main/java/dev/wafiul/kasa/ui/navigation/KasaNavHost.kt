@@ -14,6 +14,7 @@ import dev.wafiul.kasa.ui.dashboard.DashboardScreen
 import dev.wafiul.kasa.ui.debt.DebtScreen
 import dev.wafiul.kasa.ui.inbox.InboxScreen
 import dev.wafiul.kasa.ui.onboarding.OnboardingScreen
+import dev.wafiul.kasa.ui.budget.BudgetScreen
 import dev.wafiul.kasa.ui.settings.SettingsScreen
 import dev.wafiul.kasa.ui.transactions.TransactionsScreen
 
@@ -25,6 +26,7 @@ object KasaDestinations {
     const val ACCOUNTS = "accounts"
     const val DEBT = "debt"
     const val SETTINGS = "settings"
+    const val BUDGET = "budget"
 }
 
 @Composable
@@ -98,6 +100,9 @@ fun KasaNavHost(
             }
             composable(KasaDestinations.SETTINGS) {
                 SettingsScreen(contentPadding = padding)
+            }
+            composable(KasaDestinations.BUDGET) {
+                BudgetScreen(contentPadding = padding)
             }
         }
     }

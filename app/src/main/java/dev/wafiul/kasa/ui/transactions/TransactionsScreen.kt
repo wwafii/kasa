@@ -62,7 +62,10 @@ import dev.wafiul.kasa.ui.components.labelForPackage
 import dev.wafiul.kasa.ui.components.semanticColor
 import dev.wafiul.kasa.ui.components.transactionIcon
 import dev.wafiul.kasa.ui.theme.hairlineColor
+import dev.wafiul.kasa.ui.theme.KasaPalette
 import dev.wafiul.kasa.ui.theme.mutedColor
+import dev.wafiul.kasa.ui.transactions.DeleteConfirmationDialog
+import dev.wafiul.kasa.ui.transactions.EditTransactionDialog
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -75,6 +78,8 @@ fun TransactionsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var showForm by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf<TransactionEntity?>(null) }
+    var editing by remember { mutableStateOf<TransactionEntity?>(null) }
+    var deleting by remember { mutableStateOf<TransactionEntity?>(null) }
 
     LaunchedEffect(error) {
         if (error != null) {
@@ -208,8 +213,16 @@ fun TransactionsScreen(
                                         !tx.isSplitParent && tx.parentTransactionId == null &&
                                         tx.linkedTransactionId == null
                                     ) {
-                                        TextButton(onClick = { splitting = tx }) {
-                                            Text("Pecah", style = MaterialTheme.typography.labelSmall)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            TextButton(onClick = { splitting = tx }) {
+                                                Text("Pecah", style = MaterialTheme.typography.labelSmall)
+                                            }
+                                            TextButton(onClick = { editing = tx }) {
+                                                Text("Edit", style = MaterialTheme.typography.labelSmall)
+                                            }
+                                            TextButton(onClick = { deleting = tx }) {
+                                                Text("Hapus", style = MaterialTheme.typography.labelSmall, color = KasaPalette.Expense)
+                                            }
                                         }
                                     }
                                 }
@@ -246,6 +259,40 @@ fun TransactionsScreen(
                     transaction = target,
                     onDismiss = { splitting = null },
                     onConfirm = viewModel::splitTransaction
+                )
+            }
+        }
+
+        editing?.let { target ->
+            ModalBottomSheet(
+                onDismissRequest = { editing = null },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ) {
+                EditTransactionDialog(
+                    transaction = target,
+                    accounts = state.accounts,
+                    categories = state.categories,
+                    onDismiss = { editing = null },
+                    onSave = { updated ->
+                        val saved = viewModel.updateTransaction(updated)
+                        if (saved) editing = null
+                    }
+                )
+            }
+        }
+
+        deleting?.let { target ->
+            ModalBottomSheet(
+                onDismissRequest = { deleting = null },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ) {
+                DeleteConfirmationDialog(
+                    transaction = target,
+                    onDismiss = { deleting = null },
+                    onConfirm = {
+                        val success = viewModel.deleteTransaction(target.id)
+                        if (success) deleting = null
+                    }
                 )
             }
         }

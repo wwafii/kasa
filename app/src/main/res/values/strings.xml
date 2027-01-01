@@ -28,4 +28,35 @@
     <string name="health_check_note">Kasa hanya membaca notifikasi yang masih tampil di status bar saat layanan tersambung. Beberapa OEM membatasi layanan latar belakang secara agresif.</string>
     <string name="health_check_battery">Optimasi baterai</string>
     <string name="health_check_last_checked">Pemeriksaan terakhir: %1$s</string>
+
+    <!-- Edit transaction -->
+    <string name="edit_transaction_title">Edit Transaksi</string>
+    <string name="edit_amount_label">Nominal (Rp)</string>
+    <string name="edit_account_label">Akun</string>
+    <string name="edit_target_account_label">Akun Tujuan</string>
+    <string name="edit_category_label">Kategori</string>
+    <string name="edit_no_category">Tanpa kategori</string>
+    <string name="edit_counterparty_label">Lawan Transaksi</string>
+    <string name="edit_note_label">Catatan</string>
+    <string name="edit_cancel">Batal</string>
+    <string name="edit_save">Simpan</string>
+    <string name="edit_error_amount_positive">Nominal harus lebih dari 0</string>
+    <string name="edit_error_save_failed">Gagal menyimpan perubahan</string>
+
+    <!-- Delete transaction -->
+    <string name="delete_confirm_title">Hapus Transaksi?</string>
+    <string name="delete_confirm_message">Transaksi Rp%1$s akan dihapus secara permanen.</string>
+    <string name="delete_confirm_warning">Tindakan tidak dapat dibatalkan. Saldo akutansi akan berubah.</string>
+    <string name="delete_cancel">Batal</string>
+    <string name="delete_confirm">Hapus</string>
+
+    <!-- Budget -->
+    <string name="budget_title">Anggaran</string>
+    <string name="budget_subtitle">Pengaturan anggaran bulanan untuk kategori %1$s</string>
+    <string name="budget_empty">Belum ada anggaran untuk bulan ini</string>
+    <string name="budget_add_title">Tambah Anggaran Baru</string>
+    <string name="budget_no_expense_categories">Tidak ada kategori pengeluaran tersedia</string>
+    <string name="budget_category_label">Kategori</string>
+    <string name="budget_amount_label">Batas (Rp)</string>
+    <string name="budget_save">Simpan</string>
 </resources>

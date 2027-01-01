@@ -137,4 +137,25 @@ class RoomTransactionRepository @Inject constructor(
             SPLIT_INVALID -> SplitOutcome.Invalid
             else -> SplitOutcome.Invalid
         }
+
+    override suspend fun updateTransaction(entity: TransactionEntity): Boolean {
+        // Tidak boleh mengubah split parent, split child, atau settlement
+        if (entity.isSplitParent || entity.parentTransactionId != null || entity.linkedTransactionId != null) {
+            return false
+        }
+        // Tidak boleh mengubah status ke non-CONFIRMED melalui updateTransaction
+        val updated = entity.copy(status = TransactionStatus.CONFIRMED)
+        val errors = TransactionValidator.validate(updated)
+        if (errors.isNotEmpty()) {
+            return false
+        }
+        val rows = db.transactionDao().updateTransaction(updated)
+        return rows > 0
+    }
+
+    override suspend fun deleteTransaction(id: Long, now: Long): Boolean {
+        // Soft delete: hanya transaksi CONFIRMED yang bukan split parent/child dan bukan settlement
+        val rows = db.transactionDao().softDelete(id, now)
+        return rows > 0
+    }
 }

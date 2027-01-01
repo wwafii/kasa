@@ -138,6 +138,48 @@ class TransactionsViewModelTest {
     }
 
     @Test
+    fun updateTransaction_edits_confirmed_transaction() = runTest {
+        val repo = FakeTransactionRepository().apply {
+            transactions.value = listOf(
+                testTx(id = 1L, amount = 100_000L, occurredAt = january, status = TransactionStatus.CONFIRMED, accountId = 1L, counterparty = "Toko A")
+            )
+        }
+        val viewModel = TransactionsViewModel(repo, FakeAccountRepository(), FakeCategoryRepository(), clock)
+
+        val updated = testTx(id = 1L, amount = 150_000L, occurredAt = january, status = TransactionStatus.CONFIRMED, accountId = 1L, counterparty = "Toko B")
+        assertTrue(viewModel.updateTransaction(updated))
+        assertEquals(150_000L, repo.transactions.value.single { it.id == 1L }.amount)
+        assertEquals("Toko B", repo.transactions.value.single { it.id == 1L }.counterparty)
+    }
+
+    @Test
+    fun updateTransaction_rejects_split_parent() = runTest {
+        val repo = FakeTransactionRepository().apply {
+            transactions.value = listOf(
+                testTx(id = 1L, amount = 100_000L, occurredAt = january, status = TransactionStatus.CONFIRMED, accountId = 1L, isSplitParent = true)
+            )
+        }
+        val viewModel = TransactionsViewModel(repo, FakeAccountRepository(), FakeCategoryRepository(), clock)
+
+        val updated = testTx(id = 1L, amount = 150_000L, occurredAt = january, status = TransactionStatus.CONFIRMED, accountId = 1L)
+        assertFalse(viewModel.updateTransaction(updated))
+        assertEquals("Transaksi tidak dapat diedit", viewModel.error.value)
+    }
+
+    @Test
+    fun deleteTransaction_soft_deletes_confirmed_transaction() = runTest {
+        val repo = FakeTransactionRepository().apply {
+            transactions.value = listOf(
+                testTx(id = 1L, amount = 100_000L, occurredAt = january, status = TransactionStatus.CONFIRMED, accountId = 1L)
+            )
+        }
+        val viewModel = TransactionsViewModel(repo, FakeAccountRepository(), FakeCategoryRepository(), clock)
+
+        assertTrue(viewModel.deleteTransaction(1L))
+        assertEquals(TransactionStatus.DELETED, repo.transactions.value.single { it.id == 1L }.status)
+    }
+
+    @Test
     fun splitTransaction_rejects_unbalanced_parts_without_mutating_repository() = runTest {
         val original = testTx(id = 1L, amount = 100_000L, occurredAt = january, status = TransactionStatus.CONFIRMED, accountId = 1L)
         val repo = FakeTransactionRepository().apply { transactions.value = listOf(original) }

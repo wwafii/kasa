@@ -6,9 +6,11 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dev.wafiul.kasa.data.repository.AndroidSettingsRepository
 import dev.wafiul.kasa.data.repository.RoomAccountRepository
+import dev.wafiul.kasa.data.repository.RoomBudgetRepository
 import dev.wafiul.kasa.data.repository.RoomCategoryRepository
 import dev.wafiul.kasa.data.repository.RoomTransactionRepository
 import dev.wafiul.kasa.domain.repository.AccountRepository
+import dev.wafiul.kasa.domain.repository.BudgetRepository
 import dev.wafiul.kasa.domain.repository.CategoryRepository
 import dev.wafiul.kasa.domain.repository.SettingsRepository
 import dev.wafiul.kasa.domain.repository.TransactionRepository
@@ -33,4 +35,8 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindSettingsRepository(impl: AndroidSettingsRepository): SettingsRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindBudgetRepository(impl: RoomBudgetRepository): BudgetRepository
 }

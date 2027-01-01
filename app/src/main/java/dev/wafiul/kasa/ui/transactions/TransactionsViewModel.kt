@@ -202,6 +202,49 @@ class TransactionsViewModel @Inject constructor(
         return true
     }
 
+    fun updateTransaction(updated: TransactionEntity): Boolean {
+        val current = uiState.value.transactions.firstOrNull { it.id == updated.id }
+        if (current == null || current.status != TransactionStatus.CONFIRMED ||
+            current.isSplitParent || current.parentTransactionId != null || current.linkedTransactionId != null
+        ) {
+            _error.value = "Transaksi tidak dapat diedit"
+            return false
+        }
+        val amount = updated.amount
+        if (amount <= 0L) {
+            _error.value = "Nominal harus lebih dari 0"
+            return false
+        }
+        viewModelScope.launch {
+            val success = transactionRepository.updateTransaction(updated)
+            if (success) {
+                _error.value = null
+            } else {
+                _error.value = "Gagal memperbarui transaksi"
+            }
+        }
+        return true
+    }
+
+    fun currentTimeMillis(): Long = clock.millis()
+
+    fun deleteTransaction(id: Long): Boolean {
+        val current = uiState.value.transactions.firstOrNull { it.id == id }
+        if (current == null || current.status != TransactionStatus.CONFIRMED) {
+            _error.value = "Transaksi tidak dapat dihapus"
+            return false
+        }
+        viewModelScope.launch {
+            val success = transactionRepository.deleteTransaction(id, currentTimeMillis())
+            if (success) {
+                _error.value = null
+            } else {
+                _error.value = "Gagal menghapus transaksi"
+            }
+        }
+        return true
+    }
+
     private data class FilterCriteria(
         val type: TransactionType?,
         val account: Long?,

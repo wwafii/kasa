@@ -185,6 +185,24 @@ interface TransactionDao {
         WHERE id = :id AND status = 'PENDING'""")
     suspend fun ignorePending(id: Long, now: Long): Int
 
+    /** Mengubah status transaksi menjadi DELETED (soft delete). Tidak boleh menghapus split parent. */
+    @Query("""UPDATE transactions
+        SET status = 'DELETED', updatedAt = :now
+        WHERE id = :id
+          AND status = 'CONFIRMED'
+          AND isSplitParent = 0
+          AND parentTransactionId IS NULL
+          AND linkedTransactionId IS NULL""")
+    suspend fun softDelete(id: Long, now: Long): Int
+
+    /** Memperbarui field transaksi yang boleh diedit. Tidak boleh mengubah split parent/child atau settlement. */
+    @Update
+    suspend fun updateTransaction(entity: TransactionEntity): Int
+
+    /** Mengecek apakah transaksi bisa diedit (bukan split parent/child, bukan settlement, sudah CONFIRMED). */
+    @Query("SELECT COUNT(*) FROM transactions WHERE id = :id AND status = 'CONFIRMED' AND isSplitParent = 0 AND parentTransactionId IS NULL AND linkedTransactionId IS NULL")
+    suspend fun isEditable(id: Long): Boolean
+
     @Query("""UPDATE transactions
         SET isSettled = ((SELECT COALESCE(SUM(s.amount), 0) FROM transactions s
             WHERE s.linkedTransactionId = :originalId

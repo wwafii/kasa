@@ -59,6 +59,22 @@ fun testRule(
     updatedAt = 0L
 )
 
+fun testCategory(
+    id: Long = 0L,
+    name: String = "Category $id",
+    type: TransactionType = TransactionType.EXPENSE,
+    isActive: Boolean = true,
+    isSystem: Boolean = false
+): dev.wafiul.kasa.data.local.entity.CategoryEntity = dev.wafiul.kasa.data.local.entity.CategoryEntity(
+    id = id,
+    name = name,
+    type = type,
+    iconKey = "category_default",
+    colorToken = "#FFC53B3B",
+    isSystem = isSystem,
+    isActive = isActive
+)
+
 fun testTx(
     id: Long = 0L,
     type: TransactionType = TransactionType.EXPENSE,

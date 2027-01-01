@@ -142,6 +142,32 @@ class FakeTransactionRepository(
         rows
             .filter { it.linkedTransactionId == originalId && it.status == TransactionStatus.CONFIRMED }
             .sumOf { it.amount }
+
+    override suspend fun updateTransaction(entity: TransactionEntity): Boolean {
+        val index = transactions.value.indexOfFirst { it.id == entity.id }
+        if (index < 0) return false
+        val current = transactions.value[index]
+        if (current.status != TransactionStatus.CONFIRMED || current.isSplitParent ||
+            current.parentTransactionId != null || current.linkedTransactionId != null
+        ) return false
+        transactions.value = transactions.value.map {
+            if (it.id == entity.id) entity.copy(status = TransactionStatus.CONFIRMED) else it
+        }
+        return true
+    }
+
+    override suspend fun deleteTransaction(id: Long, now: Long): Boolean {
+        val index = transactions.value.indexOfFirst { it.id == id }
+        if (index < 0) return false
+        val current = transactions.value[index]
+        if (current.status != TransactionStatus.CONFIRMED || current.isSplitParent ||
+            current.parentTransactionId != null || current.linkedTransactionId != null
+        ) return false
+        transactions.value = transactions.value.map {
+            if (it.id == id) it.copy(status = TransactionStatus.DELETED, updatedAt = now) else it
+        }
+        return true
+    }
 }
 
 class FakeAccountRepository : AccountRepository {

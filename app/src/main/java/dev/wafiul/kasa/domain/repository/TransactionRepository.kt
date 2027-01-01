@@ -47,4 +47,10 @@ interface TransactionRepository {
     suspend fun recordSettlement(originalId: Long, amount: Long, accountId: Long, now: Long): Boolean
 
     suspend fun splitTransaction(parentId: Long, inputs: List<SplitChildInput>): SplitOutcome
+
+    /** Memperbarui transaksi yang sudah CONFIRMED. Mengembalikan true jika berhasil. */
+    suspend fun updateTransaction(entity: TransactionEntity): Boolean
+
+    /** Soft delete transaksi (set status = DELETED). Mengembalikan true jika berhasil. */
+    suspend fun deleteTransaction(id: Long, now: Long): Boolean
 }

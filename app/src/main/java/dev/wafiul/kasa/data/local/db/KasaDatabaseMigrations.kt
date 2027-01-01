@@ -9,6 +9,26 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * dengan menyimpan baris tertua sebelum membuat unique index, sehingga migrasi tidak
  * pernah gagal pada database yang sudah berisi data.
  */
+/** v2 -> v3: tambah tabel budgets untuk pengelolaan anggaran per kategori per bulan. */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS `budgets` (
+                `categoryId` INTEGER NOT NULL,
+                `yearMonth` TEXT NOT NULL,
+                `amountLimit` INTEGER NOT NULL,
+                `createdAt` INTEGER NOT NULL,
+                `updatedAt` INTEGER NOT NULL,
+                PRIMARY KEY(`categoryId`, `yearMonth`),
+                FOREIGN KEY(`categoryId`) REFERENCES `categories`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )"""
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_budgets_yearMonth` ON `budgets` (`yearMonth`)"
+        )
+    }
+}
+
 val MIGRATION_1_2 = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL(
